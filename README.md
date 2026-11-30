@@ -48,5 +48,5 @@ Server berjalan di `http://127.0.0.1:8000`.
 ---
 
 ## Dokumentasi Wiki & Koleksi Postman
-* **Draf Halaman GitHub Wiki:** Tersedia di folder `docs/wiki/` (`Home.md`, `Mulai-Cepat.md`, `Referensi-Endpoint.md`).
+* **File Dokumentasi GitHub Wiki (1 File Lengkap):** Tersedia di `docs/wiki/API Documentation.md`.
 * **Postman Collection Siap Import:** Tersedia di `docs/postman/NutriHemat_Postman_Collection.json` (dilengkapi *auto-save* Bearer Token setelah Login).
