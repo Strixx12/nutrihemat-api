@@ -1,0 +1,180 @@
+{
+  "info": {
+    "name": "NutriHemat REST API v1 (PalComTech)",
+    "_postman_id": "9f8d5b3e-41d2-4d89-9a71-6e3f1a2b9c11",
+    "description": "Koleksi pengujian siap pakai untuk Praktik Dokumentasi API di GitHub Wiki — Proyek NutriHemat. Jalankan nomor 1 (Login) terlebih dahulu, variabel {{token}} akan tersimpan otomatis!",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Skenario Sukses (200 & 201)",
+      "item": [
+        {
+          "name": "1. POST Login (Otomatis Simpan Token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('token', res.data.token);",
+                  "    console.log('Sanctum token tersimpan otomatis!');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ade.suliwardana@palcomtech.ac.id\",\n  \"password\": \"Rahasia123!\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "2. GET Katalog Makanan Ekonomis (/api/v1/foods)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/foods"
+          }
+        },
+        {
+          "name": "3. GET Detail Makanan ID 12 (/api/v1/foods/12)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/foods/12"
+          }
+        },
+        {
+          "name": "4. POST Catat Konsumsi Harian (/api/v1/logs)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"food_id\": 12,\n  \"serving_count\": 2.0,\n  \"meal_type\": \"makan_siang\",\n  \"log_date\": \"2026-11-30\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/logs"
+          }
+        },
+        {
+          "name": "5. POST Rekomendasi ML (/api/v1/ml/recommend)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-11-02\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/ml/recommend"
+          }
+        },
+        {
+          "name": "6. GET Riwayat Konsumsi Harian (/api/v1/logs)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/logs?date=2026-11-02"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Skenario Gagal (422, 404, 401)",
+      "item": [
+        {
+          "name": "Gagal 422 - Validasi Porsi 0 pada POST /api/v1/logs",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"food_id\": 12,\n  \"serving_count\": 0,\n  \"meal_type\": \"makan_siang\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/logs"
+          }
+        },
+        {
+          "name": "Gagal 422 - Validasi Input Makanan Negatif pada POST /api/v1/foods",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"food_name\": \"\",\n  \"calorie_kcal\": -50,\n  \"estimated_price_idr\": \"gratis\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/foods"
+          }
+        },
+        {
+          "name": "Gagal 404 - ID Makanan Tidak Ditemukan (/api/v1/foods/9999)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/foods/9999"
+          }
+        },
+        {
+          "name": "Gagal 401 - Tanpa Bearer Token (/api/v1/foods)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "url": "{{base_url}}/api/v1/foods"
+          }
+        }
+      ]
+    }
+  ]
+}
