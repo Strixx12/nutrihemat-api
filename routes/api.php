@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\FoodModifierController;
 use App\Http\Controllers\Api\MealCheckController;
 use App\Http\Controllers\Api\MlRecommendationController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\ProfileFavoriteController;
+use App\Http\Controllers\Api\ReportController;
 use Illuminate\Support\Facades\Route;
 
 Route::pattern('profile', '[0-9]+');
@@ -45,12 +47,24 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         // Flagship "Cek Sebelum Sendok" (1 Pagar Klinis Tunggal)
         Route::post('/meal-check', [MealCheckController::class, 'check']);
 
-        // Catatan Konsumsi Harian (Food Logs)
+        // Catatan Konsumsi Harian (Food Logs) & Pelacak Air
         Route::get('/logs', [FoodLogController::class, 'index']);
         Route::post('/logs', [FoodLogController::class, 'store']);
+        Route::patch('/logs/{log}', [FoodLogController::class, 'update']);
         Route::delete('/logs/{id}', [FoodLogController::class, 'destroy'])->whereNumber('id');
+        Route::patch('/daily-nutrition/water', [FoodLogController::class, 'updateWater']);
 
-        // Rekomendasi Gizi Ekonomis (Machine Learning Engine)
+        // Rapor Pola Makan 7 & 30 Hari
+        Route::get('/reports/summary', [ReportController::class, 'summary']);
+
+        // Menu Langganan / Rakit Cepat 2-Tap / Quick Add Tersimpan (Standar Pertemuan 4)
+        Route::get('/favorites', [ProfileFavoriteController::class, 'index']);
+        Route::post('/favorites', [ProfileFavoriteController::class, 'store']);
+        Route::get('/favorites/{favorite}', [ProfileFavoriteController::class, 'show']);
+        Route::patch('/favorites/{favorite}', [ProfileFavoriteController::class, 'update']);
+        Route::delete('/favorites/{favorite}', [ProfileFavoriteController::class, 'destroy']);
+
+        // Rekomendasi Gizi Ekonomis (Machine Learning Engine — Sadar Alergen & CKD)
         Route::post('/ml/recommend', [MlRecommendationController::class, 'recommend']);
     });
 });

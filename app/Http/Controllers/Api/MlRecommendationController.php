@@ -2,17 +2,25 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\AuthorizesProfileAccess;
 use App\Http\Controllers\Controller;
 use App\Models\Food;
 use App\Models\MlRecommendation;
 use App\Models\User;
+use App\Services\ClinicalGuardService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class MlRecommendationController extends Controller
 {
+    use AuthorizesProfileAccess;
+
+    public function __construct(private readonly ClinicalGuardService $guard) {}
+
     public function recommend(Request $request): JsonResponse
     {
+        $profile = $this->resolveAuthorizedProfile($request, $request->input('profile_id'));
+
         $validated = $request->validate([
             'date' => ['sometimes', 'date_format:Y-m-d'],
             'max_budget_idr' => ['sometimes', 'integer', 'min:1000', 'max:100000'],
@@ -27,30 +35,60 @@ class MlRecommendationController extends Controller
         $date = $validated['date'] ?? now()->toDateString();
         $maxBudget = $validated['max_budget_idr'] ?? 10000;
 
-        $summary = FoodLogController::syncDailyNutrition($user, $date);
+        $summary = FoodLogController::syncDailyNutrition($user, $date, $profile);
+        $limits = $this->guard->resolveLimits($profile);
 
         $currentProtein = round((float) $summary->total_protein, 1);
-        $targetProtein = round((float) $user->daily_protein_target, 1);
+        $targetProtein = round((float) $limits['daily_protein_target'], 1);
         $deficitProtein = round(max(0.0, $targetProtein - $currentProtein), 1);
         $percentage = $targetProtein > 0 ? (int) floor(($currentProtein / $targetProtein) * 100) : 100;
 
         $statusGizi = $summary->protein_status;
         $suggestedItems = [];
         $totalAdditionalBudget = 0;
+        $clinicalFlags = [];
 
-        if ($deficitProtein <= 0) {
+        $allergens = array_values(array_unique((array) ($profile->allergens ?? [])));
+        $conditions = array_values(array_unique((array) ($profile->conditions ?? [])));
+
+        if ($profile->has_ckd) {
+            $clinicalFlags[] = 'ckd_protein_cap_active';
+            $reasoning = "Profil memiliki pagar CKD (KDIGO 2024): target protein dikunci konservatif ({$targetProtein}g). Rekomendasi tambahan protein tinggi otomatis dibatasi demi keamanan ginjal.";
+        } elseif ($deficitProtein <= 0) {
             $reasoning = "Asupan protein harian Anda ({$currentProtein}g) telah memenuhi target fisik harian ({$targetProtein}g). Pertahankan pola makan seimbang dan cukup air putih.";
         } else {
             $reasoning = "Asupan protein harian baru mencapai {$percentage}% dari target fisik Anda. Diperlukan opsi protein murah.";
 
-            // Pilih menu lauk protein paling hemat (rasio protein per rupiah tertinggi & ramah kantong)
-            $candidates = Food::where('category', 'lauk_protein')
+            $isSafeCandidate = function (Food $food) use ($allergens, $conditions): bool {
+                $foodAllergens = (array) ($food->allergen_tags ?? []);
+                if (! empty(array_intersect($foodAllergens, $allergens))) {
+                    return false;
+                }
+                // Anti-mitos Gout: hanya blok purin hewani tinggi (Tempe & Tahu aman!)
+                if (in_array('asam_urat', $conditions, true) && $food->purine_level === 'high' && ! $food->is_plant_purine) {
+                    return false;
+                }
+                if (in_array('gerd', $conditions, true) && $food->is_gerd_trigger) {
+                    return false;
+                }
+
+                return true;
+            };
+
+            $candidates = Food::published()
+                ->where('category', 'lauk_protein')
                 ->where('estimated_price_idr', '<=', $maxBudget)
                 ->get()
+                ->filter($isSafeCandidate)
                 ->sortByDesc(fn (Food $food) => $food->protein_g / max(1, $food->estimated_price_idr));
 
-            // Prioritaskan kombinasi menu merakyat populer (Telur Rebus & Tahu/Tempe) yang variatif
-            $preferred = Food::whereIn('id', [5, 8, 12, 7])->get()->keyBy('id');
+            // Prioritaskan kombinasi menu merakyat populer (Telur Rebus & Tahu/Tempe) yang lolos filter klinis & alergen
+            $preferred = Food::published()
+                ->whereIn('id', [5, 8, 12, 7])
+                ->get()
+                ->filter($isSafeCandidate)
+                ->keyBy('id');
+
             $orderedPool = collect();
 
             foreach ([5, 8, 12, 7] as $pid) {
@@ -100,11 +138,13 @@ class MlRecommendationController extends Controller
 
         MlRecommendation::create([
             'user_id' => $user->id,
+            'profile_id' => $profile->id,
             'date' => $date,
             'deficit_type' => $statusGizi,
             'recommended_food_ids' => array_column($suggestedItems, 'food_id'),
             'estimated_add_cost_idr' => $totalAdditionalBudget,
             'suggestion_text' => $reasoning,
+            'clinical_flags' => $clinicalFlags,
         ]);
 
         return response()->json([
@@ -112,6 +152,19 @@ class MlRecommendationController extends Controller
             'message' => 'Analisis Machine Learning berhasil diproses',
             'data' => [
                 'date' => $date,
+                'profile_context' => [
+                    'profile_id' => $profile->id,
+                    'profile_name' => $profile->name,
+                    'view_mode' => $profile->view_mode,
+                    'conditions' => $conditions,
+                    'allergens' => $allergens,
+                    'has_ckd' => (bool) $profile->has_ckd,
+                ],
+                'ggl_remaining' => [
+                    'sugar_g' => round(max(0.0, $limits['daily_sugar_limit_g'] - (float) $summary->total_sugar_g), 1),
+                    'sodium_mg' => round(max(0.0, $limits['daily_sodium_limit_mg'] - (float) $summary->total_sodium_mg), 1),
+                    'saturated_fat_g' => round(max(0.0, $limits['daily_sat_fat_limit_g'] - (float) $summary->total_saturated_fat_g), 1),
+                ],
                 'daily_summary' => [
                     'current_protein_g' => $currentProtein,
                     'target_protein_g' => $targetProtein,
