@@ -24,6 +24,8 @@ class User extends Authenticatable
         'activity_level',
         'daily_calorie_target',
         'daily_protein_target',
+        'non_samd_consent_at',
+        'pdp_consent_at',
     ];
 
     protected $hidden = [
@@ -41,7 +43,61 @@ class User extends Authenticatable
             'age' => 'integer',
             'daily_calorie_target' => 'integer',
             'daily_protein_target' => 'integer',
+            'non_samd_consent_at' => 'datetime',
+            'pdp_consent_at' => 'datetime',
         ];
+    }
+
+    public function profiles(): HasMany
+    {
+        return $this->hasMany(Profile::class);
+    }
+
+    public function primaryProfile(): Profile
+    {
+        return $this->ensurePrimaryProfile();
+    }
+
+    public function ensurePrimaryProfile(array $overrides = []): Profile
+    {
+        $existing = $this->profiles()->where('is_primary', true)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $baseAttributes = array_merge([
+            'name' => $this->name,
+            'relationship' => 'self',
+            'is_primary' => true,
+            'view_mode' => 'simpel_harian',
+            'gym_goal' => null,
+            'weight_kg' => (float) ($this->weight_kg ?: 60.0),
+            'height_cm' => (float) ($this->height_cm ?: 165.0),
+            'age' => (int) ($this->age ?: 21),
+            'gender' => (string) ($this->gender ?: 'male'),
+            'activity_level' => (string) ($this->activity_level ?: 'moderate'),
+            'conditions' => [],
+            'allergens' => [],
+            'uses_insulin' => false,
+            'has_ckd' => false,
+            'fluid_restriction' => false,
+            'fasting_mode' => false,
+        ], $overrides);
+
+        $computed = Profile::calculateTargetsAndLimits($baseAttributes);
+
+        // Preserve explicit seeded/v1 targets when primary profile has no clinical override
+        if (
+            empty($overrides['view_mode'])
+            && empty($overrides['has_ckd'])
+            && $this->daily_calorie_target > 0
+            && $this->daily_protein_target > 0
+        ) {
+            $computed['daily_calorie_target'] = (int) $this->daily_calorie_target;
+            $computed['daily_protein_target'] = (int) $this->daily_protein_target;
+        }
+
+        return $this->profiles()->create(array_merge($baseAttributes, $computed));
     }
 
     public function foodLogs(): HasMany
@@ -57,6 +113,21 @@ class User extends Authenticatable
     public function mlRecommendations(): HasMany
     {
         return $this->hasMany(MlRecommendation::class);
+    }
+
+    public function favorites(): HasMany
+    {
+        return $this->hasMany(ProfileFavorite::class);
+    }
+
+    public function feedbacks(): HasMany
+    {
+        return $this->hasMany(FoodFeedback::class);
+    }
+
+    public function mealCheckEvents(): HasMany
+    {
+        return $this->hasMany(MealCheckEvent::class);
     }
 
     /**

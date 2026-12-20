@@ -7,11 +7,36 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FoodLog extends Model
 {
+    public const VALID_MEAL_TYPES = [
+        'sarapan',
+        'makan_siang',
+        'makan_malam',
+        'camilan',
+        'sahur',
+        'berbuka',
+        'malam',
+    ];
+
     protected $fillable = [
         'user_id',
+        'profile_id',
         'food_id',
         'serving_count',
         'meal_type',
+        'preparation_code',
+        'applied_modifiers',
+        'total_sugar_g',
+        'total_sodium_mg',
+        'total_saturated_fat_g',
+        'status_color',
+        'trigger_codes',
+        'is_quick_add',
+        'quick_add_name',
+        'quick_add_type',
+        'quick_add_calories',
+        'quick_add_protein_g',
+        'quick_add_carbs_g',
+        'quick_add_fat_g',
         'log_date',
     ];
 
@@ -19,8 +44,19 @@ class FoodLog extends Model
     {
         return [
             'user_id' => 'integer',
+            'profile_id' => 'integer',
             'food_id' => 'integer',
             'serving_count' => 'float',
+            'applied_modifiers' => 'array',
+            'total_sugar_g' => 'float',
+            'total_sodium_mg' => 'float',
+            'total_saturated_fat_g' => 'float',
+            'trigger_codes' => 'array',
+            'is_quick_add' => 'boolean',
+            'quick_add_calories' => 'float',
+            'quick_add_protein_g' => 'float',
+            'quick_add_carbs_g' => 'float',
+            'quick_add_fat_g' => 'float',
             'log_date' => 'date:Y-m-d',
         ];
     }
@@ -28,6 +64,11 @@ class FoodLog extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function profile(): BelongsTo
+    {
+        return $this->belongsTo(Profile::class);
     }
 
     public function food(): BelongsTo
