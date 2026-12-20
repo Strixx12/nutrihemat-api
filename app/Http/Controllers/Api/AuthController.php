@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class AuthController extends Controller
 {
@@ -18,9 +20,21 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:8'],
             'weight_kg' => ['required', 'numeric', 'min:25', 'max:250'],
             'height_cm' => ['required', 'numeric', 'min:100', 'max:230'],
-            'age' => ['sometimes', 'integer', 'min:10', 'max:100'],
+            'age' => ['sometimes', 'integer', 'min:10', 'max:110'],
             'gender' => ['sometimes', 'string', 'in:male,female,L,P'],
             'activity_level' => ['sometimes', 'string', 'in:sedentary,light,moderate,active'],
+            'view_mode' => ['sometimes', 'string', Rule::in(Profile::VALID_VIEW_MODES)],
+            'gym_goal' => ['sometimes', 'nullable', 'string', Rule::in(Profile::VALID_GYM_GOALS)],
+            'conditions' => ['sometimes', 'array'],
+            'conditions.*' => ['string', Rule::in(Profile::VALID_CONDITIONS)],
+            'allergens' => ['sometimes', 'array'],
+            'allergens.*' => ['string', Rule::in(Profile::VALID_ALLERGENS)],
+            'uses_insulin' => ['sometimes', 'boolean'],
+            'has_ckd' => ['sometimes', 'boolean'],
+            'fluid_restriction' => ['sometimes', 'boolean'],
+            'fasting_mode' => ['sometimes', 'boolean'],
+            'non_samd_consent' => ['sometimes', 'boolean'],
+            'pdp_consent' => ['sometimes', 'boolean'],
         ], [
             'name.required' => 'Nama lengkap wajib diisi.',
             'email.required' => 'Alamat email wajib diisi.',
@@ -54,8 +68,22 @@ class AuthController extends Controller
             'age' => $age,
             'gender' => $gender,
             'activity_level' => $activityLevel,
+            'non_samd_consent_at' => ! empty($validated['non_samd_consent']) ? now() : null,
+            'pdp_consent_at' => ! empty($validated['pdp_consent']) ? now() : null,
             ...$targets,
         ]);
+
+        $primary = $user->ensurePrimaryProfile([
+            'view_mode' => $validated['view_mode'] ?? 'simpel_harian',
+            'gym_goal' => $validated['gym_goal'] ?? null,
+            'conditions' => array_values(array_unique($validated['conditions'] ?? [])),
+            'allergens' => array_values(array_unique($validated['allergens'] ?? [])),
+            'uses_insulin' => (bool) ($validated['uses_insulin'] ?? false),
+            'has_ckd' => (bool) ($validated['has_ckd'] ?? false),
+            'fluid_restriction' => (bool) ($validated['fluid_restriction'] ?? false),
+            'fasting_mode' => (bool) ($validated['fasting_mode'] ?? false),
+        ]);
+        $primary->syncBackToUserIfPrimary();
 
         $token = $user->createToken('sanctum_token')->plainTextToken;
 
@@ -63,7 +91,9 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'Registrasi pengguna berhasil',
             'data' => [
-                'user' => $this->formatUser($user),
+                'user' => $this->formatUser($user->refresh()),
+                'primary_profile_id' => $primary->id,
+                'profiles_count' => $user->profiles()->count(),
                 'token_type' => 'Bearer',
                 'token' => $token,
             ],
@@ -91,6 +121,7 @@ class AuthController extends Controller
             ], 401);
         }
 
+        $primary = $user->ensurePrimaryProfile();
         $token = $user->createToken('sanctum_token')->plainTextToken;
 
         return response()->json([
@@ -98,6 +129,8 @@ class AuthController extends Controller
             'message' => 'Login berhasil',
             'data' => [
                 'user' => $this->formatUser($user),
+                'primary_profile_id' => $primary->id,
+                'profiles_count' => $user->profiles()->count(),
                 'token_type' => 'Bearer',
                 'token' => $token,
             ],
@@ -106,10 +139,17 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        $primary = $user->ensurePrimaryProfile();
+
         return response()->json([
             'success' => true,
             'message' => 'Data profil pengguna berhasil diambil',
-            'data' => $this->formatUser($request->user(), true),
+            'data' => array_merge($this->formatUser($user, true), [
+                'primary_profile_id' => $primary->id,
+                'profiles_count' => $user->profiles()->count(),
+            ]),
         ]);
     }
 
@@ -122,28 +162,33 @@ class AuthController extends Controller
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'weight_kg' => ['sometimes', 'required', 'numeric', 'min:25', 'max:250'],
             'height_cm' => ['sometimes', 'required', 'numeric', 'min:100', 'max:230'],
-            'age' => ['sometimes', 'required', 'integer', 'min:10', 'max:100'],
+            'age' => ['sometimes', 'required', 'integer', 'min:10', 'max:110'],
             'gender' => ['sometimes', 'required', 'string', 'in:male,female,L,P'],
             'activity_level' => ['sometimes', 'required', 'string', 'in:sedentary,light,moderate,active'],
         ]);
 
         $user->fill($validated);
-
-        $targets = User::calculateNutritionTargets(
-            (float) $user->weight_kg,
-            (float) $user->height_cm,
-            (int) $user->age,
-            (string) $user->gender,
-            (string) $user->activity_level
-        );
-
-        $user->fill($targets);
         $user->save();
+
+        // Sinkronisasi dua arah dengan Primary Profile (CKD cap & target Gym tetap dihormati!)
+        $primary = $user->ensurePrimaryProfile();
+        $primary->fill(array_intersect_key($validated, array_flip([
+            'name',
+            'weight_kg',
+            'height_cm',
+            'age',
+            'gender',
+            'activity_level',
+        ])));
+        $primary->recalculateAndSave();
+        $primary->syncBackToUserIfPrimary();
 
         return response()->json([
             'success' => true,
             'message' => 'Profil fisik dan target gizi berhasil diperbarui',
-            'data' => $this->formatUser($user->refresh(), true),
+            'data' => array_merge($this->formatUser($user->refresh(), true), [
+                'primary_profile_id' => $primary->id,
+            ]),
         ]);
     }
 
@@ -181,6 +226,8 @@ class AuthController extends Controller
             $base['age'] = (int) $user->age;
             $base['gender'] = $user->gender;
             $base['activity_level'] = $user->activity_level;
+            $base['non_samd_consent_at'] = $user->non_samd_consent_at?->toIso8601String();
+            $base['pdp_consent_at'] = $user->pdp_consent_at?->toIso8601String();
         }
 
         return $base;

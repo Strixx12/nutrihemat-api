@@ -4,7 +4,15 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\FoodController;
 use App\Http\Controllers\Api\FoodLogController;
 use App\Http\Controllers\Api\MlRecommendationController;
+use App\Http\Controllers\Api\ProfileController;
 use Illuminate\Support\Facades\Route;
+
+Route::pattern('profile', '[0-9]+');
+Route::pattern('log', '[0-9]+');
+Route::pattern('favorite', '[0-9]+');
+Route::pattern('food', '[0-9]+');
+Route::pattern('guideline', '[0-9]+');
+Route::pattern('feedback', '[0-9]+');
 
 Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // Endpoint Public (Autentikasi)
@@ -13,10 +21,17 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
     // Endpoint Terproteksi Laravel Sanctum
     Route::middleware('auth:sanctum')->group(function () {
-        // Profil & Sesi Pengguna
+        // Profil Akun & Sesi Pengguna
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
-        Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
+        Route::match(['put', 'patch'], '/auth/profile', [AuthController::class, 'updateProfile']);
+
+        // 1 Akun Multi-Profil Keluarga (Standar Pertemuan 4)
+        Route::get('/profiles', [ProfileController::class, 'index']);
+        Route::post('/profiles', [ProfileController::class, 'store']);
+        Route::get('/profiles/{profile}', [ProfileController::class, 'show']);
+        Route::patch('/profiles/{profile}', [ProfileController::class, 'update']);
+        Route::delete('/profiles/{profile}', [ProfileController::class, 'destroy']);
 
         // Master Data Makanan Ekonomis
         Route::get('/foods', [FoodController::class, 'index']);
