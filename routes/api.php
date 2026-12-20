@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\Api\AdminCuratorController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\FeedbackController;
 use App\Http\Controllers\Api\FoodController;
 use App\Http\Controllers\Api\FoodLogController;
 use App\Http\Controllers\Api\FoodModifierController;
@@ -66,5 +68,23 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
         // Rekomendasi Gizi Ekonomis (Machine Learning Engine — Sadar Alergen & CKD)
         Route::post('/ml/recommend', [MlRecommendationController::class, 'recommend']);
+
+        // 3 Titik Feedback Mikro Terstruktur (Nol Teks Bebas Keluhan)
+        Route::post('/feedback/menu-suggestions', [FeedbackController::class, 'suggestMenu']);
+        Route::post('/feedback/reports', [FeedbackController::class, 'reportIssue']);
+        Route::post('/feedback/swap-reactions', [FeedbackController::class, 'swapReaction']);
+
+        // 4 Menu Admin Kurator (role:admin — Safety-Gated Publishing)
+        Route::prefix('admin')->middleware('role:admin')->group(function () {
+            Route::get('/dashboard', [AdminCuratorController::class, 'dashboard']);
+            Route::get('/foods', [AdminCuratorController::class, 'foodsIndex']);
+            Route::patch('/foods/{food}', [AdminCuratorController::class, 'updateFood']);
+            Route::post('/foods/{food}/publish', [AdminCuratorController::class, 'publishFood']);
+            Route::patch('/foods/{food}/hide', [AdminCuratorController::class, 'hideFood']);
+            Route::get('/guidelines', [AdminCuratorController::class, 'guidelinesIndex']);
+            Route::patch('/guidelines/{guideline}', [AdminCuratorController::class, 'updateGuideline']);
+            Route::get('/feedbacks', [AdminCuratorController::class, 'feedbacksIndex']);
+            Route::patch('/feedbacks/{feedback}', [AdminCuratorController::class, 'resolveFeedback']);
+        });
     });
 });
