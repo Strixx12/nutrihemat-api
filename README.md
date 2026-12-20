@@ -47,6 +47,6 @@ Server berjalan di `http://127.0.0.1:8000`.
 
 ---
 
-## Dokumentasi Wiki & Koleksi Postman
-* **File Dokumentasi GitHub Wiki (1 File Lengkap):** Tersedia di `docs/wiki/API Documentation.md`.
-* **Postman Collection Siap Import:** Tersedia di `docs/postman/NutriHemat_Postman_Collection.json` (dilengkapi *auto-save* Bearer Token setelah Login).
+## Dokumentasi Wiki & Pengujian (VS Code Thunder Client)
+* **File Dokumentasi GitHub Wiki (VS Code & Thunder Client):** Tersedia di `docs/wiki/API Documentation.md`.
+* **Koleksi Request JSON (Opsional Import Thunder Client / Postman):** Tersedia di `docs/postman/NutriHemat_Postman_Collection.json`.

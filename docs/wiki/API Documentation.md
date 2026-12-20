@@ -1,59 +1,37 @@
 # API Documentation — NutriHemat REST API (v1)
 
-Selamat datang di dokumentasi resmi **NutriHemat REST API**, layanan *backend* berbasis **Laravel 12 & Laravel Sanctum** untuk pemantauan asupan gizi menu merakyat serta rekomendasi intervensi protein ekonomis berbasis *Machine Learning* (**SDGs No. 2: Tanpa Kelaparan / Zero Hunger**).
+> **Proyek:** NutriHemat — Aplikasi Pemantauan Gizi Menu Merakyat Berbasis Laravel 12 API, Sanctum & Machine Learning (SDGs No. 2)  
+> **Institusi:** Institut Teknologi dan Bisnis PalComTech — Mata Kuliah Integrasi Sistem  
+> **Anggota Kelompok:** 1. Muhammad Ade Suliwardana (`021240015`) · 2. Natasya Syawalna · 3. Sultan Jamaluddin
 
 ---
 
-## Identitas Proyek & Tim Pengembang
+## Panduan Mulai Cepat (VS Code & Thunder Client)
 
-| Informasi | Keterangan |
-| :--- | :--- |
-| **Nama Proyek** | NutriHemat REST API |
-| **Institusi** | Institut Teknologi dan Bisnis PalComTech |
-| **Mata Kuliah** | Integrasi Sistem |
-| **Anggota Kelompok** | 1. Muhammad Ade Suliwardana (`021240015`)<br>2. Natasya Syawalna<br>3. Sultan Jamaluddin |
+Panduan ini dirancang agar penguji dapat langsung menjalankan server dan menguji seluruh endpoint di dalam **Visual Studio Code (VS Code)** menggunakan ekstensi **Thunder Client** kurang dari **3 menit**.
 
-### Daftar Isi Dokumentasi
-1. [Mulai Cepat (Quickstart)](#1-mulai-cepat-quickstart)
-2. [Inventaris Endpoint Utama](#2-inventaris-endpoint-utama)
-3. [Referensi Endpoint Lengkap](#3-referensi-endpoint-lengkap)
-   * [POST /api/v1/auth/login](#post-apiv1authlogin)
-   * [GET /api/v1/foods dan GET /api/v1/foods/{id}](#get-apiv1foods-dan-get-apiv1foodsid)
-   * [POST /api/v1/logs](#post-apiv1logs)
-   * [POST /api/v1/ml/recommend](#post-apiv1mlrecommend)
-4. [Daftar Endpoint Pendukung Lainnya](#4-daftar-endpoint-pendukung-lainnya)
+### A. Menyalakan Server di Terminal VS Code
+1. Buka folder proyek di **VS Code** (**File → Open Folder**).
+2. Buka terminal bawaan VS Code (**Terminal → New Terminal** atau tekan `` Ctrl + ` ``).
+3. Jalankan perintah berikut berurutan *(proyek sudah memakai **SQLite** secara default sehingga **tidak perlu menyalakan XAMPP/MySQL**)*:
 
----
-
-## 1. Mulai Cepat (Quickstart)
-
-Panduan ini dirancang agar kelompok penguji dapat menyalakan server **NutriHemat API** dan menjalankan *request* pertama kurang dari **3 menit**.
-
-### A. Menjalankan Server Proyek Secara Lokal
-Jalankan perintah berikut secara berurutan di terminal pada folder proyek:
-
-```bash
+```powershell
 composer install
-cp .env.example .env
+copy .env.example .env
 php artisan key:generate
 php artisan migrate:fresh --seed
 php artisan serve
 ```
 
-> **Catatan Pengguna Windows (CMD / PowerShell):** Jika `cp` tidak dikenali di CMD, gunakan `copy .env.example .env`. Proyek sudah dikonfigurasi menggunakan **SQLite** secara *default* sehingga langsung berjalan **tanpa perlu menyalakan MySQL/XAMPP**.
+> **Catatan:** Untuk pengguna Git Bash / macOS / Linux, ganti `copy .env.example .env` menjadi `cp .env.example .env`. Biarkan terminal `php artisan serve` tetap menyala (`http://127.0.0.1:8000`). Untuk mengecek daftar rute di terminal baru, jalankan: `php artisan route:list --path=api`.
 
-Periksa daftar rute API yang aktif dengan perintah:
-
-```bash
-php artisan route:list --path=api
-```
-
-### B. Pengaturan Akses & Header Wajib
-* **Base URL:** `http://127.0.0.1:8000`
-* **Header Wajib:**
-  * Semua *request*: `Accept: application/json`
-  * Request `POST` / `PUT` dengan body JSON: `Content-Type: application/json`
-  * Endpoint terproteksi Sanctum: `Authorization: Bearer <TOKEN>` *(ganti `<TOKEN>` dengan nilai `data.token` hasil login; jangan gunakan teks `<TOKEN>` secara harfiah)*.
+### B. Persiapan Pengujian di Ekstensi Thunder Client
+1. Klik menu **Extensions** (`Ctrl + Shift + X`) di sisi kiri VS Code → cari dan pasang **Thunder Client**.
+2. Klik **ikon Petir (⚡) Thunder Client** di sidebar kiri → klik tombol **New Request**.
+3. Gunakan pengaturan dasar berikut pada setiap pengujian:
+   * **Base URL:** `http://127.0.0.1:8000`
+   * **Tab Headers:** Tambahkan `Accept` = `application/json` (serta `Content-Type` = `application/json` khusus request `POST`/`PUT`).
+   * **Tab Auth → Bearer:** Untuk endpoint terproteksi Sanctum, tempel nilai `<TOKEN>` dari hasil **Endpoint 1 (Login)** ke kolom **Bearer Token** *(Thunder Client otomatis mengirimkan header `Authorization: Bearer <TOKEN>`)*.
 
 ### C. Akun Uji Siap Pakai (Hasil Seeder)
 
@@ -62,60 +40,38 @@ php artisan route:list --path=api
 | **Admin** | `ade.suliwardana@palcomtech.ac.id` | `Rahasia123!` | `65` gram |
 | **User** | `natasya.syawalna@palcomtech.ac.id` | `Rahasia123!` | `52` gram |
 
-### D. Menjalankan Request Pertama (cURL)
-
-**Langkah 1 — Login untuk mendapatkan `<TOKEN>`:**
-```bash
-curl -i -X POST http://127.0.0.1:8000/api/v1/auth/login \
-  -H "Accept: application/json" \
-  -H "Content-Type: application/json" \
-  -d '{"email":"ade.suliwardana@palcomtech.ac.id","password":"Rahasia123!"}'
-```
-
-**Langkah 2 — Salin nilai `data.token` lalu panggil katalog makanan (`GET /api/v1/foods`):**
-```bash
-curl -i http://127.0.0.1:8000/api/v1/foods \
-  -H "Accept: application/json" \
-  -H "Authorization: Bearer <TOKEN>"
-```
+### Daftar Endpoint Utama yang Didokumentasikan
+1. [`POST /api/v1/auth/login`](#1-post-apiv1authlogin) — Autentikasi & pengambilan Bearer Token
+2. [`GET /api/v1/foods`](#2-get-apiv1foods) — Melihat & memfilter katalog makanan ekonomis
+3. [`GET /api/v1/foods/{id}`](#3-get-apiv1foodsid) — Melihat detail nutrisi satu makanan berdasarkan ID
+4. [`POST /api/v1/logs`](#4-post-apiv1logs) — Mencatat konsumsi makanan harian pengguna
+5. [`POST /api/v1/ml/recommend`](#5-post-apiv1mlrecommend) — Analisis defisit protein & rekomendasi menu murah (ML)
 
 ---
 
-## 2. Inventaris Endpoint Utama
+## 1. `POST /api/v1/auth/login`
 
-| Method & Path | Akses | Kegunaan Utama | Bukti Sukses |
-| :--- | :--- | :--- | :--- |
-| `POST /api/v1/auth/login` | Public | Autentikasi pengguna & penerbitan Bearer Token | `200`, objek `user` & `token` |
-| `GET /api/v1/foods` | Sanctum | Melihat & mencari katalog makanan ekonomis | `200`, array `data` makanan |
-| `GET /api/v1/foods/{id}` | Sanctum | Melihat detail nutrisi makanan berdasarkan ID | `200`, objek detail makanan |
-| `POST /api/v1/logs` | Sanctum | Mencatat konsumsi makanan harian pengguna | `201`, objek `log_id` & kalkulasi gizi |
-| `POST /api/v1/ml/recommend` | Sanctum | Analisis defisit protein & rekomendasi menu murah | `200`, objek `daily_summary` & `ml_recommendation` |
+### Method, path, dan fungsi
+* **Method & Path:** `POST /api/v1/auth/login`
+* **Fungsi:** Mengautentikasi email dan password pengguna serta menerbitkan *Bearer Token* Laravel Sanctum yang digunakan pada tab **Auth → Bearer** di Thunder Client.
 
----
+### Akses dan input
+* **Autentikasi:** Public (Tab **Auth** di Thunder Client dibiarkan `None`).
+* **Tab Headers di Thunder Client:**
+  * `Accept` : `application/json`
+  * `Content-Type` : `application/json`
+* **Field Body (Tab Body → JSON):**
 
-## 3. Referensi Endpoint Lengkap
-
----
-
-## POST /api/v1/auth/login
-
-### Fungsi, akses, dan header
-* **Fungsi:** Mengautentikasi kredensial pengguna dan menerbitkan token akses Laravel Sanctum.
-* **Akses:** Public (tanpa token).
-* **Header:**
-  * `Accept: application/json`
-  * `Content-Type: application/json`
-
-### Field body dan aturan
-
-| Field | Tipe | Wajib | Aturan | Contoh |
+| Field | Tipe | Wajib | Aturan Validasi | Contoh |
 | :--- | :--- | :--- | :--- | :--- |
-| `email` | string | Ya | Format email valid | `"ade.suliwardana@palcomtech.ac.id"` |
-| `password` | string | Ya | Minimal 8 karakter | `"Rahasia123!"` |
+| `email` | string | Ya | Format email yang valid | `"ade.suliwardana@palcomtech.ac.id"` |
+| `password` | string | Ya | String, minimal 8 karakter | `"Rahasia123!"` |
 
 ### Contoh request
-* **URL:** `http://127.0.0.1:8000/api/v1/auth/login`
-* **Body (`raw` / `JSON`):**
+Di **Thunder Client** (**New Request**):
+* **Method:** Pilih `POST`
+* **URL Lengkap:** `http://127.0.0.1:8000/api/v1/auth/login`
+* **Tab Body → pilih `JSON`**, lalu tempel isi berikut dan klik **Send**:
 ```json
 {
   "email": "ade.suliwardana@palcomtech.ac.id",
@@ -123,7 +79,8 @@ curl -i http://127.0.0.1:8000/api/v1/foods \
 }
 ```
 
-### Respons sukses (200)
+### Respons sukses
+* **Status HTTP (Panel Kanan Thunder Client):** `200 OK`
 ```json
 {
   "success": true,
@@ -144,50 +101,132 @@ curl -i http://127.0.0.1:8000/api/v1/foods \
   }
 }
 ```
-> Salin nilai `data.token` untuk dipasang pada header `Authorization: Bearer <TOKEN>` di seluruh *endpoint* terproteksi berikutnya.
+> **Langkah Penting:** Blok dan salin isi `data.token` (tanpa tanda kutip `" "`) untuk ditempel ke tab **Auth → Bearer** pada endpoint nomor 2 sampai 5.
 
-### Respons gagal (422/401) dan perbaikan
-* **HTTP 422 (Validasi Gagal):** Kirim `password` kurang dari 8 karakter (misal `"123"`).
-```json
-{
-  "success": false,
-  "message": "Validasi data gagal",
-  "errors": {
-    "password": [
-      "Password minimal 8 karakter."
-    ]
-  }
-}
-```
-  * *Perbaikan:* Pastikan `email` berformat valid dan `password` minimal 8 karakter (`"Rahasia123!"`).
-* **HTTP 401 (Kredensial Salah):** Password minimal 8 karakter tetapi tidak sesuai dengan akun terdaftar.
-  * *Perbaikan:* Gunakan akun seeder `ade.suliwardana@palcomtech.ac.id` dengan password `Rahasia123!`.
+### Respons gagal
+* **Skenario 1 — Validasi Input Gagal:**
+  * **Pemicu:** Mengubah isi `"password"` di tab **Body → JSON** menjadi kurang dari 8 karakter (contoh: `"123"`).
+  * **Status HTTP:** `422 Unprocessable Entity`
+  * **Pesan JSON:**
+    ```json
+    {
+      "success": false,
+      "message": "Validasi data gagal",
+      "errors": {
+        "password": [
+          "Password minimal 8 karakter."
+        ]
+      }
+    }
+    ```
+  * **Cara Memperbaiki Request:** Isi `password` minimal 8 karakter dan pastikan format `email` benar.
+* **Skenario 2 — Kredensial Tidak Cocok:**
+  * **Pemicu:** Mengirim email atau password yang salah (contoh: `"SalahPassword123"`).
+  * **Status HTTP:** `401 Unauthorized`
+  * **Pesan JSON:** `{"success": false, "message": "Email atau password salah."}`
+  * **Cara Memperbaiki Request:** Gunakan akun seeder `ade.suliwardana@palcomtech.ac.id` dengan password `Rahasia123!`.
 
 ---
 
-## GET /api/v1/foods dan GET /api/v1/foods/{id}
+## 2. `GET /api/v1/foods`
 
-### Fungsi, akses, dan header
-* **Fungsi:** Mengambil daftar katalog menu makanan ekonomis (`GET /api/v1/foods`) atau melihat detail satu makanan berdasarkan ID (`GET /api/v1/foods/{id}`).
-* **Akses:** Terproteksi Sanctum (`auth:sanctum`).
-* **Header:**
-  * `Accept: application/json`
-  * `Authorization: Bearer <TOKEN>`
+### Method, path, dan fungsi
+* **Method & Path:** `GET /api/v1/foods`
+* **Fungsi:** Mengambil daftar katalog makanan ekonomis/warteg beserta kandungan nutrisi dan estimasi harga, mendukung pencarian kata kunci dan filter kategori.
 
-### Parameter query dan path
+### Akses dan input
+* **Autentikasi:** Terproteksi Laravel Sanctum. Di Thunder Client buka **Tab Auth → pilih `Bearer`** → tempel `<TOKEN>` pada kotak **Bearer Token** *(setara dengan header `Authorization: Bearer <TOKEN>`)*.
+* **Tab Headers di Thunder Client:**
+  * `Accept` : `application/json`
+* **Parameter Query (Tab Query / langsung di URL — Opsional):**
 
-| Parameter | Lokasi | Tipe | Wajib | Aturan / Keterangan | Contoh |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `search` | Query (`GET /foods`) | string | Tidak | Filter kata kunci nama makanan | `?search=Tempe` |
-| `category` | Query (`GET /foods`) | string | Tidak | `makanan_pokok`, `lauk_protein`, `sayuran`, `camilan` | `?category=lauk_protein` |
-| `id` | Path (`GET /foods/{id}`) | integer | Ya | ID makanan di tabel `foods` (tersedia `1` s.d. `12`) | `12` |
+| Parameter | Tipe | Wajib | Aturan / Pilihan Nilai | Contoh |
+| :--- | :--- | :--- | :--- | :--- |
+| `search` | string | Tidak | Kata kunci pencarian nama makanan | `Tempe` |
+| `category` | string | Tidak | `makanan_pokok`, `lauk_protein`, `sayuran`, `camilan` | `lauk_protein` |
+| `max_price` | integer | Tidak | Filter batas harga maksimum (Rupiah) | `3000` |
 
 ### Contoh request
-* **Daftar / Pencarian:** `GET http://127.0.0.1:8000/api/v1/foods?search=Tempe`
-* **Detail berdasarkan ID:** `GET http://127.0.0.1:8000/api/v1/foods/12`
+Di **Thunder Client** (**New Request**):
+* **Method:** Pilih `GET`
+* **URL Lengkap:** `http://127.0.0.1:8000/api/v1/foods?search=Tempe`
+* **Tab Auth → `Bearer`:** Tempel `<TOKEN>` hasil login
+* **Tab Body:** Kosongkan, lalu klik **Send**.
 
-### Respons sukses (200)
-Contoh respons `GET http://127.0.0.1:8000/api/v1/foods/12`:
+### Respons sukses
+* **Status HTTP:** `200 OK`
+```json
+{
+  "success": true,
+  "message": "Katalog makanan ekonomis berhasil diambil",
+  "data": [
+    {
+      "id": 7,
+      "food_name": "Tempe Orek Kering",
+      "serving_unit": "porsi",
+      "calorie_kcal": 175,
+      "protein_g": 10.5,
+      "carbs_g": 14,
+      "fat_g": 8.5,
+      "fiber_g": 3.5,
+      "estimated_price_idr": 3000,
+      "category": "lauk_protein"
+    },
+    {
+      "id": 12,
+      "food_name": "Tempe Goreng Tepung",
+      "serving_unit": "potong",
+      "calorie_kcal": 120,
+      "protein_g": 7,
+      "carbs_g": 9,
+      "fat_g": 6.5,
+      "fiber_g": 1.8,
+      "estimated_price_idr": 1500,
+      "category": "lauk_protein"
+    }
+  ]
+}
+```
+
+### Respons gagal
+* **Pemicu:** Mengosongkan tab **Auth → Bearer** (tidak menyertakan token) atau menempelkan token yang keliru saat klik **Send**.
+* **Status HTTP:** `401 Unauthorized`
+* **Pesan JSON:**
+```json
+{
+  "success": false,
+  "message": "Unauthenticated. Sertakan header Authorization: Bearer <TOKEN> yang valid."
+}
+```
+* **Cara Memperbaiki Request:** Jalankan ulang `POST /api/v1/auth/login`, salin nilai `data.token` tanpa tanda kutip, lalu tempel di tab **Auth → Bearer** pada Thunder Client.
+
+---
+
+## 3. `GET /api/v1/foods/{id}`
+
+### Method, path, dan fungsi
+* **Method & Path:** `GET /api/v1/foods/{id}`
+* **Fungsi:** Melihat rincian lengkap kandungan gizi (kalori, protein, karbohidrat, lemak, serat) dan estimasi harga satu makanan berdasarkan ID.
+
+### Akses dan input
+* **Autentikasi:** Terproteksi Laravel Sanctum (**Tab Auth → Bearer** diisi `<TOKEN>`).
+* **Tab Headers di Thunder Client:**
+  * `Accept` : `application/json`
+* **Parameter Path:**
+
+| Parameter | Tipe | Wajib | Aturan | Contoh |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | integer | Ya | Angka bulat positif ID makanan terdaftar (`1`–`12` pada data seeder) | `12` |
+
+### Contoh request
+Di **Thunder Client** (**New Request**):
+* **Method:** Pilih `GET`
+* **URL Lengkap:** `http://127.0.0.1:8000/api/v1/foods/12`
+* **Tab Auth → `Bearer`:** Tempel `<TOKEN>` hasil login
+* **Tab Body:** Kosongkan, lalu klik **Send**.
+
+### Respons sukses
+* **Status HTTP:** `200 OK`
 ```json
 {
   "success": true,
@@ -207,42 +246,46 @@ Contoh respons `GET http://127.0.0.1:8000/api/v1/foods/12`:
 }
 ```
 
-### Respons gagal (404/401) dan perbaikan
-* **HTTP 404 (ID Tidak Ditemukan):** Kirim `GET http://127.0.0.1:8000/api/v1/foods/9999` (ID `9999` tidak terdaftar).
+### Respons gagal
+* **Pemicu:** Mengganti angka `{id}` di ujung URL menjadi ID yang tidak terdaftar di database (contoh: `http://127.0.0.1:8000/api/v1/foods/9999`).
+* **Status HTTP:** `404 Not Found`
+* **Pesan JSON:**
 ```json
 {
   "success": false,
   "message": "Data makanan dengan ID 9999 tidak ditemukan."
 }
 ```
-  * *Perbaikan:* Gunakan ID makanan yang valid (`1` s.d. `12`) dari hasil `GET /api/v1/foods`.
-* **HTTP 401 (Tanpa Token):** Mengakses endpoint tanpa header `Authorization: Bearer <TOKEN>`.
-  * *Perbaikan:* Sertakan header `Authorization: Bearer <TOKEN>` yang valid dari hasil login.
+* **Cara Memperbaiki Request:** Ganti angka di ujung URL dengan ID makanan yang valid (`1` s.d. `12`) yang bisa dilihat dari respons `GET /api/v1/foods`.
 
 ---
 
-## POST /api/v1/logs
+## 4. `POST /api/v1/logs`
 
-### Fungsi, akses, dan header
-* **Fungsi:** Mencatat item makanan yang dikonsumsi pengguna beserta kalkulasi otomatis kalori, protein, dan estimasi pengeluaran harian.
-* **Akses:** Terproteksi Sanctum (`auth:sanctum`).
-* **Header:**
-  * `Accept: application/json`
-  * `Content-Type: application/json`
-  * `Authorization: Bearer <TOKEN>`
+### Method, path, dan fungsi
+* **Method & Path:** `POST /api/v1/logs`
+* **Fungsi:** Mencatat makanan harian yang dikonsumsi pengguna berdasarkan satuan porsi warung serta menghitung otomatis total kalori, protein, dan estimasi biaya harian.
 
-### Field body dan aturan
+### Akses dan input
+* **Autentikasi:** Terproteksi Laravel Sanctum (**Tab Auth → Bearer** diisi `<TOKEN>`).
+* **Tab Headers di Thunder Client:**
+  * `Accept` : `application/json`
+  * `Content-Type` : `application/json`
+* **Field Body (Tab Body → JSON):**
 
-| Field | Tipe | Wajib | Aturan | Contoh |
+| Field | Tipe | Wajib | Aturan Validasi | Contoh |
 | :--- | :--- | :--- | :--- | :--- |
 | `food_id` | integer | Ya | Harus terdaftar di tabel `foods` (`exists:foods,id`) | `12` |
 | `serving_count` | numeric | Ya | Minimal `0.5`, maksimal `20` | `2.0` |
 | `meal_type` | string | Ya | Salah satu: `sarapan`, `makan_siang`, `makan_malam`, `camilan` | `"makan_siang"` |
-| `log_date` | string | Tidak | Format `YYYY-MM-DD` (default: tanggal hari ini) | `"2026-11-30"` |
+| `log_date` | string | Tidak | Tanggal valid format `YYYY-MM-DD` (default: hari ini) | `"2026-11-30"` |
 
 ### Contoh request
-* **URL:** `http://127.0.0.1:8000/api/v1/logs`
-* **Body (`raw` / `JSON`):**
+Di **Thunder Client** (**New Request**):
+* **Method:** Pilih `POST`
+* **URL Lengkap:** `http://127.0.0.1:8000/api/v1/logs`
+* **Tab Auth → `Bearer`:** Tempel `<TOKEN>` hasil login
+* **Tab Body → pilih `JSON`**, tempel isi berikut lalu klik **Send**:
 ```json
 {
   "food_id": 12,
@@ -252,7 +295,8 @@ Contoh respons `GET http://127.0.0.1:8000/api/v1/foods/12`:
 }
 ```
 
-### Respons sukses (201)
+### Respons sukses
+* **Status HTTP:** `201 Created`
 ```json
 {
   "success": true,
@@ -272,8 +316,10 @@ Contoh respons `GET http://127.0.0.1:8000/api/v1/foods/12`:
 }
 ```
 
-### Respons gagal (422) dan perbaikan
-* **HTTP 422 (Validasi Gagal):** Ubah `serving_count` menjadi `0`.
+### Respons gagal
+* **Pemicu:** Mengubah nilai `"serving_count"` pada tab **Body → JSON** menjadi `0` (kurang dari batas minimal `0.5`), lalu klik **Send**.
+* **Status HTTP:** `422 Unprocessable Entity`
+* **Pesan JSON:**
 ```json
 {
   "success": false,
@@ -285,39 +331,44 @@ Contoh respons `GET http://127.0.0.1:8000/api/v1/foods/12`:
   }
 }
 ```
-  * *Perbaikan:* Ubah nilai `serving_count` menjadi minimal `0.5` dan pastikan `food_id` valid.
+* **Cara Memperbaiki Request:** Ubah kembali nilai `"serving_count"` menjadi minimal `0.5` (misal `1.0` atau `2.0`), pastikan `food_id` valid (`1`–`12`), dan `meal_type` sesuai pilihan yang diizinkan.
 
 ---
 
-## POST /api/v1/ml/recommend
+## 5. `POST /api/v1/ml/recommend`
 
-### Fungsi, akses, dan header
-* **Fungsi:** Menganalisis akumulasi protein harian pengguna terhadap target fisik, mendeteksi status defisit gizi, dan memberikan rekomendasi menu lauk protein paling hemat biaya.
-* **Akses:** Terproteksi Sanctum (`auth:sanctum`).
-* **Header:**
-  * `Accept: application/json`
-  * `Content-Type: application/json`
-  * `Authorization: Bearer <TOKEN>`
+### Method, path, dan fungsi
+* **Method & Path:** `POST /api/v1/ml/recommend`
+* **Fungsi:** Menganalisis total asupan protein harian pengguna terhadap target fisik harian, menentukan status defisit gizi, dan memberikan rekomendasi tambahan menu protein paling ekonomis.
 
-### Field body dan aturan
+### Akses dan input
+* **Autentikasi:** Terproteksi Laravel Sanctum (**Tab Auth → Bearer** diisi `<TOKEN>`).
+* **Tab Headers di Thunder Client:**
+  * `Accept` : `application/json`
+  * `Content-Type` : `application/json`
+* **Field Body (Tab Body → JSON):**
 
-| Field | Tipe | Wajib | Aturan | Contoh |
+| Field | Tipe | Wajib | Aturan Validasi | Contoh |
 | :--- | :--- | :--- | :--- | :--- |
-| `date` | string | Tidak | Tanggal valid format `YYYY-MM-DD` (default: hari ini) | `"2026-11-02"` |
+| `date` | string | Tidak | Format tanggal `YYYY-MM-DD` (default: tanggal hari ini) | `"2026-11-02"` |
 | `max_budget_idr` | integer | Tidak | Anggaran tambahan maksimal dalam Rupiah, minimal `1000` | `10000` |
 
 ### Contoh request
-> Gunakan tanggal `"2026-11-02"` pada akun `ade.suliwardana@palcomtech.ac.id` untuk menguji data sampel hasil seeder (`28.5g` dari target `65g`).
+> Gunakan tanggal `"2026-11-02"` pada akun seeder `ade.suliwardana@palcomtech.ac.id` untuk menguji data riwayat konsumsi sampel (`28.5g` dari target `65g`).
 
-* **URL:** `http://127.0.0.1:8000/api/v1/ml/recommend`
-* **Body (`raw` / `JSON`):**
+Di **Thunder Client** (**New Request**):
+* **Method:** Pilih `POST`
+* **URL Lengkap:** `http://127.0.0.1:8000/api/v1/ml/recommend`
+* **Tab Auth → `Bearer`:** Tempel `<TOKEN>` hasil login
+* **Tab Body → pilih `JSON`**, tempel isi berikut lalu klik **Send**:
 ```json
 {
   "date": "2026-11-02"
 }
 ```
 
-### Respons sukses (200)
+### Respons sukses
+* **Status HTTP:** `200 OK`
 ```json
 {
   "success": true,
@@ -354,8 +405,10 @@ Contoh respons `GET http://127.0.0.1:8000/api/v1/foods/12`:
 }
 ```
 
-### Respons gagal (422) dan perbaikan
-* **HTTP 422 (Validasi Tanggal Gagal):** Kirim format `date` yang keliru seperti `"02-11-2026"`.
+### Respons gagal
+* **Pemicu:** Mengisi `"date"` pada tab **Body → JSON** dengan format tanggal terbalik (contoh: `"02-11-2026"`).
+* **Status HTTP:** `422 Unprocessable Entity`
+* **Pesan JSON:**
 ```json
 {
   "success": false,
@@ -367,18 +420,18 @@ Contoh respons `GET http://127.0.0.1:8000/api/v1/foods/12`:
   }
 }
 ```
-  * *Perbaikan:* Gunakan format tanggal `YYYY-MM-DD`, misalnya `"2026-11-02"`.
+* **Cara Memperbaiki Request:** Ubah penulisan `"date"` ke format `YYYY-MM-DD`, misalnya `"2026-11-02"`.
 
 ---
 
-## 4. Daftar Endpoint Pendukung Lainnya
+## Lampiran: Daftar Endpoint Pendukung Lainnya
 
-| Method & Path | Akses | Kegunaan |
+| Method & Path | Autentikasi | Fungsi |
 | :--- | :--- | :--- |
-| `POST /api/v1/auth/register` | Public | Registrasi akun baru & kalkulasi otomatis target kalori/protein |
-| `GET /api/v1/auth/me` | Sanctum | Mengambil detail profil & target gizi pengguna aktif |
+| `POST /api/v1/auth/register` | Public | Registrasi akun baru & kalkulasi otomatis target BMR/protein |
+| `GET /api/v1/auth/me` | Sanctum | Mengambil detail profil fisik & target gizi pengguna aktif |
 | `PUT /api/v1/auth/profile` | Sanctum | Memperbarui berat/tinggi/aktivitas & hitung ulang target gizi |
 | `POST /api/v1/auth/logout` | Sanctum | Mencabut token Sanctum sesi aktif |
 | `POST /api/v1/foods` | Sanctum + Admin | Menambahkan item makanan baru ke master katalog |
-| `GET /api/v1/logs?date=YYYY-MM-DD` | Sanctum | Melihat daftar konsumsi harian beserta ringkasan `daily_nutrition` |
-| `DELETE /api/v1/logs/{id}` | Sanctum | Menghapus catatan konsumsi harian milik pengguna |
+| `GET /api/v1/logs?date=YYYY-MM-DD` | Sanctum | Melihat riwayat konsumsi harian & ringkasan `daily_nutrition` |
+| `DELETE /api/v1/logs/{id}` | Sanctum | Menghapus catatan konsumsi harian berdasarkan ID |

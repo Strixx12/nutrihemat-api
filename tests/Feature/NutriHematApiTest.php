@@ -75,11 +75,13 @@ class NutriHematApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.food_name', 'Tempe Goreng Tepung');
 
-        // Detail 404
-        $this->withToken($token)
+        // Detail 404 (tanpa stack trace saat APP_DEBUG=false)
+        config(['app.debug' => false]);
+        $this->asToken($token)
             ->getJson('/api/v1/foods/9999')
             ->assertNotFound()
-            ->assertJsonPath('success', false);
+            ->assertJsonPath('success', false)
+            ->assertJsonMissingPath('exception');
     }
 
     public function test_food_validation_422_and_role_authorization(): void
@@ -88,7 +90,7 @@ class NutriHematApiTest extends TestCase
         $userToken = $this->loginToken('natasya.syawalna@palcomtech.ac.id');
 
         // User biasa ditolak 403
-        $this->withToken($userToken)
+        $this->asToken($userToken)
             ->postJson('/api/v1/foods', [
                 'food_name' => 'Susu Kedelai',
                 'calorie_kcal' => 110,
@@ -98,7 +100,7 @@ class NutriHematApiTest extends TestCase
             ->assertJsonPath('success', false);
 
         // Admin kirim data tidak valid -> 422 sesuai Contoh 4 rancangan
-        $this->withToken($adminToken)
+        $this->asToken($adminToken)
             ->postJson('/api/v1/foods', [
                 'food_name' => '',
                 'calorie_kcal' => -50,
@@ -165,8 +167,17 @@ class NutriHematApiTest extends TestCase
             ->assertJsonPath('data.ml_recommendation.total_additional_budget_idr', 4500);
     }
 
+    private function asToken(string $token): self
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->withToken($token);
+    }
+
     private function loginToken(string $email): string
     {
+        $this->app['auth']->forgetGuards();
+
         $res = $this->postJson('/api/v1/auth/login', [
             'email' => $email,
             'password' => 'Rahasia123!',
