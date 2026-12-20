@@ -14,6 +14,7 @@ class FoodFeedbackResource extends JsonResource
             'profile_id' => $this->profile_id,
             'feedback_type' => $this->feedback_type,
             'food_id' => $this->food_id,
+            'meal_check_event_id' => $this->meal_check_event_id,
             'suggested_menu_name' => $this->suggested_menu_name,
             'suggested_category' => $this->suggested_category,
             'report_chip' => $this->report_chip,

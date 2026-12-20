@@ -102,9 +102,6 @@ class FoodController extends Controller
         if (! empty($validated['category'])) {
             $query->where('category', $validated['category']);
         }
-        if (! empty($validated['positive_tag'])) {
-            $query->whereJsonContains('positive_tags', $validated['positive_tag']);
-        }
 
         $modifiersByCode = FoodModifier::all()->keyBy('code')->all();
 
@@ -113,6 +110,12 @@ class FoodController extends Controller
 
             return array_merge((new FoodResource($food))->resolve($request), $eval);
         });
+
+        // Filter positive_tag SETELAH evaluasi Anti-Health Halo & CKD agar tag yang disembunyikan tidak bocor
+        if (! empty($validated['positive_tag'])) {
+            $tag = $validated['positive_tag'];
+            $items = $items->filter(fn (array $item) => in_array($tag, $item['positive_tags'], true))->values();
+        }
 
         if ($onlyGreen) {
             $items = $items->filter(function (array $item) use ($greenScope): bool {

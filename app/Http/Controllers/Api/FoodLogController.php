@@ -195,33 +195,29 @@ class FoodLogController extends Controller
 
         if ($isQuickAdd) {
             $quickType = $validated['quick_add_type'] ?? 'makanan_biasa';
-            $hasExplicitGgl = array_key_exists('quick_add_sugar_g', $validated)
-                || array_key_exists('quick_add_sodium_mg', $validated)
-                || array_key_exists('quick_add_saturated_fat_g', $validated);
+            $hasAllExplicitGgl = ($validated['quick_add_sugar_g'] ?? null) !== null
+                && ($validated['quick_add_sodium_mg'] ?? null) !== null
+                && ($validated['quick_add_saturated_fat_g'] ?? null) !== null;
 
             $sugar = (float) ($validated['quick_add_sugar_g'] ?? 0);
             $sodium = (float) ($validated['quick_add_sodium_mg'] ?? 0);
             $satFat = (float) ($validated['quick_add_saturated_fat_g'] ?? 0);
-            $limits = $this->guard->resolveLimits($profile);
+            $fat = (float) ($validated['quick_add_fat_g'] ?? 0);
 
-            $statusColor = 'green';
-            $triggerCodes = [];
+            $quickEval = $this->guard->evaluateQuickAddGgl(
+                $profile,
+                [
+                    'sugar_g' => $sugar,
+                    'sodium_mg' => $sodium,
+                    'saturated_fat_g' => $satFat,
+                    'fat_g' => $fat,
+                ],
+                $consumedBefore,
+                $quickType,
+                $hasAllExplicitGgl
+            );
 
-            if (($consumedBefore['sugar_g'] ?? 0) + $sugar > $limits['daily_sugar_limit_g']) {
-                $statusColor = 'red';
-                $triggerCodes[] = 'sugar_high';
-            }
-            if (($consumedBefore['sodium_mg'] ?? 0) + $sodium > $limits['daily_sodium_limit_mg']) {
-                $statusColor = 'red';
-                $triggerCodes[] = 'sodium_high';
-            }
-
-            // Anti-Hijau Palsu: Gym komorbid + makanan_biasa tanpa angka GGL -> paksa minimal yellow!
-            if ($statusColor === 'green' && ! empty($profile->conditions) && $quickType === 'makanan_biasa' && ! $hasExplicitGgl) {
-                $statusColor = 'yellow';
-                $triggerCodes[] = 'ggl_unverified_quick_add';
-                $clinicalNotes[] = 'GGL tidak diisi untuk makanan biasa pada profil komorbid — status tidak dinilai Hijau demi keamanan kondisimu.';
-            }
+            $clinicalNotes = $quickEval['clinical_notes'];
 
             $log = FoodLog::create([
                 'user_id' => $user->id,
@@ -229,39 +225,45 @@ class FoodLogController extends Controller
                 'food_id' => null,
                 'serving_count' => (float) ($validated['serving_count'] ?? 1.0),
                 'meal_type' => $validated['meal_type'],
+                'total_calories' => (float) $validated['quick_add_calories'],
+                'total_protein_g' => (float) $validated['quick_add_protein_g'],
+                'total_carbs_g' => (float) ($validated['quick_add_carbs_g'] ?? 0),
+                'total_fat_g' => $fat,
                 'total_sugar_g' => $sugar,
                 'total_sodium_mg' => $sodium,
                 'total_saturated_fat_g' => $satFat,
-                'status_color' => $statusColor,
-                'trigger_codes' => $triggerCodes,
+                'status_color' => $quickEval['status_color'],
+                'trigger_codes' => $quickEval['trigger_codes'],
                 'is_quick_add' => true,
                 'quick_add_name' => $validated['quick_add_name'],
                 'quick_add_type' => $quickType,
                 'quick_add_calories' => (float) $validated['quick_add_calories'],
                 'quick_add_protein_g' => (float) $validated['quick_add_protein_g'],
                 'quick_add_carbs_g' => (float) ($validated['quick_add_carbs_g'] ?? 0),
-                'quick_add_fat_g' => (float) ($validated['quick_add_fat_g'] ?? 0),
+                'quick_add_fat_g' => $fat,
                 'log_date' => $date,
             ]);
         } else {
-            /** @var Food $food */
-            $food = Food::findOrFail($validated['food_id']);
+            $food = Food::published()->find($validated['food_id']);
+            if (! $food) {
+                throw ValidationException::withMessages([
+                    'food_id' => ['Makanan tidak tersedia atau sedang disembunyikan oleh kurator.'],
+                ]);
+            }
+
             $servings = (float) $validated['serving_count'];
             $prepCode = $validated['preparation_code'] ?? null;
 
             // Kompatibilitas v1: TIDAK auto-apply default modifiers saat key `modifiers` tidak dikirim
-            $resolvedModifiers = [];
-            $storedModifiers = [];
-            if (! empty($validated['modifiers'])) {
-                $modifiersByCode = FoodModifier::whereIn('code', array_column($validated['modifiers'], 'code'))->get()->keyBy('code');
-                foreach ($validated['modifiers'] as $mInput) {
-                    $mod = $modifiersByCode[$mInput['code']];
-                    $qty = (int) ($mInput['qty'] ?? 1);
-                    $level = $mInput['level'] ?? null;
-                    $resolvedModifiers[] = ['modifier' => $mod, 'qty' => $qty, 'level' => $level];
-                    $storedModifiers[] = ['code' => $mod->code, 'qty' => $qty, 'level' => $level];
-                }
-            }
+            $resolvedModifiers = ! empty($validated['modifiers'])
+                ? $this->guard->validateAndResolveModifiers($validated['modifiers'])
+                : [];
+
+            $storedModifiers = array_map(fn (array $m) => [
+                'code' => $m['modifier']->code,
+                'qty' => $m['qty'],
+                'level' => $m['level'],
+            ], $resolvedModifiers);
 
             $eval = $this->guard->evaluatePlate($profile, [[
                 'food' => $food,
@@ -280,6 +282,10 @@ class FoodLogController extends Controller
                 'meal_type' => $validated['meal_type'],
                 'preparation_code' => $prepCode,
                 'applied_modifiers' => $storedModifiers,
+                'total_calories' => $eval['plate_totals']['calories'],
+                'total_protein_g' => $eval['plate_totals']['protein_g'],
+                'total_carbs_g' => $eval['plate_totals']['carbs_g'],
+                'total_fat_g' => $eval['plate_totals']['fat_g'],
                 'total_sugar_g' => $eval['plate_totals']['sugar_g'],
                 'total_sodium_mg' => $eval['plate_totals']['sodium_mg'],
                 'total_saturated_fat_g' => $eval['plate_totals']['saturated_fat_g'],
@@ -330,32 +336,83 @@ class FoodLogController extends Controller
             ? $this->resolveAuthorizedProfile($request, $validated['profile_id'])
             : $oldProfile;
 
-        $log->fill(array_merge($validated, ['profile_id' => $targetProfile->id]));
+        if ($log->is_quick_add && $targetProfile->view_mode !== 'gym') {
+            throw ValidationException::withMessages([
+                'profile_id' => ['Catatan Quick Add hanya dapat dipindahkan ke profil dengan mode Gym.'],
+            ]);
+        }
 
-        // Hitung ulang nutrisi GGL & status jika bukan quick add
-        if (! $log->is_quick_add && $log->food) {
-            $resolvedModifiers = [];
-            if (! empty($log->applied_modifiers)) {
-                $codes = array_column($log->applied_modifiers, 'code');
-                $modsByCode = FoodModifier::whereIn('code', $codes)->get()->keyBy('code');
-                foreach ($log->applied_modifiers as $m) {
-                    if (isset($modsByCode[$m['code']])) {
-                        $resolvedModifiers[] = [
-                            'modifier' => $modsByCode[$m['code']],
-                            'qty' => (int) ($m['qty'] ?? 1),
-                            'level' => $m['level'] ?? null,
-                        ];
-                    }
-                }
-            }
+        $log->fill(array_merge($validated, ['profile_id' => $targetProfile->id]));
+        $targetDate = $log->log_date->format('Y-m-d');
+
+        // Hitung konsumsi log lain pada tanggal & profil target agar konteks saldo harian tidak hilang
+        $otherLogs = FoodLog::with('food')
+            ->where('user_id', $user->id)
+            ->where('profile_id', $targetProfile->id)
+            ->whereDate('log_date', $targetDate)
+            ->where('id', '!=', $log->id)
+            ->get();
+
+        $consumedOther = [
+            'calories' => 0.0,
+            'protein_g' => 0.0,
+            'carbs_g' => 0.0,
+            'fat_g' => 0.0,
+            'sugar_g' => 0.0,
+            'sodium_mg' => 0.0,
+            'saturated_fat_g' => 0.0,
+        ];
+        foreach ($otherLogs as $oLog) {
+            $s = (float) $oLog->serving_count;
+            $consumedOther['calories'] += $oLog->total_calories !== null
+                ? (float) $oLog->total_calories
+                : ($oLog->is_quick_add ? (float) ($oLog->quick_add_calories ?? 0) : ($oLog->food?->calorie_kcal ?? 0) * $s);
+            $consumedOther['protein_g'] += $oLog->total_protein_g !== null
+                ? (float) $oLog->total_protein_g
+                : ($oLog->is_quick_add ? (float) ($oLog->quick_add_protein_g ?? 0) : ($oLog->food?->protein_g ?? 0) * $s);
+            $consumedOther['carbs_g'] += $oLog->total_carbs_g !== null
+                ? (float) $oLog->total_carbs_g
+                : ($oLog->is_quick_add ? (float) ($oLog->quick_add_carbs_g ?? 0) : ($oLog->food?->carbs_g ?? 0) * $s);
+            $consumedOther['fat_g'] += $oLog->total_fat_g !== null
+                ? (float) $oLog->total_fat_g
+                : ($oLog->is_quick_add ? (float) ($oLog->quick_add_fat_g ?? 0) : ($oLog->food?->fat_g ?? 0) * $s);
+            $consumedOther['sugar_g'] += (float) $oLog->total_sugar_g;
+            $consumedOther['sodium_mg'] += (float) $oLog->total_sodium_mg;
+            $consumedOther['saturated_fat_g'] += (float) $oLog->total_saturated_fat_g;
+        }
+
+        // Hitung ulang nutrisi & status dalam konteks saldo harian
+        if ($log->is_quick_add) {
+            $quickEval = $this->guard->evaluateQuickAddGgl(
+                $targetProfile,
+                [
+                    'sugar_g' => (float) $log->total_sugar_g,
+                    'sodium_mg' => (float) $log->total_sodium_mg,
+                    'saturated_fat_g' => (float) $log->total_saturated_fat_g,
+                    'fat_g' => (float) ($log->quick_add_fat_g ?? 0),
+                ],
+                $consumedOther,
+                (string) ($log->quick_add_type ?? 'makanan_biasa'),
+                ! in_array('ggl_unverified_quick_add', (array) ($log->trigger_codes ?? []), true)
+            );
+            $log->status_color = $quickEval['status_color'];
+            $log->trigger_codes = $quickEval['trigger_codes'];
+        } elseif ($log->food) {
+            $resolvedModifiers = ! empty($log->applied_modifiers)
+                ? $this->guard->validateAndResolveModifiers((array) $log->applied_modifiers)
+                : [];
 
             $eval = $this->guard->evaluatePlate($targetProfile, [[
                 'food' => $log->food,
                 'serving_count' => (float) $log->serving_count,
                 'preparation_code' => $log->preparation_code,
                 'modifiers' => $resolvedModifiers,
-            ]], [], false);
+            ]], $consumedOther, false);
 
+            $log->total_calories = $eval['plate_totals']['calories'];
+            $log->total_protein_g = $eval['plate_totals']['protein_g'];
+            $log->total_carbs_g = $eval['plate_totals']['carbs_g'];
+            $log->total_fat_g = $eval['plate_totals']['fat_g'];
             $log->total_sugar_g = $eval['plate_totals']['sugar_g'];
             $log->total_sodium_mg = $eval['plate_totals']['sodium_mg'];
             $log->total_saturated_fat_g = $eval['plate_totals']['saturated_fat_g'];
@@ -423,9 +480,12 @@ class FoodLogController extends Controller
         }
 
         $validated = $request->validate([
+            'user_id' => ['missing'],
             'date' => ['sometimes', 'date_format:Y-m-d'],
             'delta' => ['sometimes', 'integer', 'min:-10', 'max:10'],
             'water_glasses' => ['sometimes', 'integer', 'min:0', 'max:30'],
+        ], [
+            'user_id.missing' => 'Field user_id dilarang dikirim.',
         ]);
 
         /** @var User $user */
@@ -473,7 +533,12 @@ class FoodLogController extends Controller
         $hasYellow = false;
 
         foreach ($logs as $log) {
-            if ($log->is_quick_add) {
+            if ($log->total_calories !== null) {
+                $calories += (float) $log->total_calories;
+                $protein += (float) ($log->total_protein_g ?? 0);
+                $carbs += (float) ($log->total_carbs_g ?? 0);
+                $fat += (float) ($log->total_fat_g ?? 0);
+            } elseif ($log->is_quick_add) {
                 $calories += (float) ($log->quick_add_calories ?? 0);
                 $protein += (float) ($log->quick_add_protein_g ?? 0);
                 $carbs += (float) ($log->quick_add_carbs_g ?? 0);

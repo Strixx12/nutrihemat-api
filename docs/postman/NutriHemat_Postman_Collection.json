@@ -75,14 +75,6 @@
             "body": { "mode": "raw", "raw": "{\n  \"fasting_mode\": true\n}" },
             "url": "{{base_url}}/api/v1/profiles/{{family_profile_id}}"
           }
-        },
-        {
-          "name": "2.4 DELETE Profil Keluarga (204 No Content)",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{base_url}}/api/v1/profiles/{{family_profile_id}}"
-          }
         }
       ]
     },
@@ -244,6 +236,19 @@
             "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
             "body": { "mode": "raw", "raw": "{\n  \"user_id\": 2,\n  \"name\": \"Spoof\",\n  \"weight_kg\": 60,\n  \"height_cm\": 165,\n  \"family_pdp_consent\": true\n}" },
             "url": "{{base_url}}/api/v1/profiles"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Pembersihan Data Uji (Cleanup)",
+      "item": [
+        {
+          "name": "7.1 DELETE Profil Keluarga Uji (204 No Content)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{base_url}}/api/v1/profiles/{{family_profile_id}}"
           }
         }
       ]

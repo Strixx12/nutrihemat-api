@@ -20,6 +20,7 @@ class FeedbackController extends Controller
         $profile = $this->resolveAuthorizedProfile($request, $request->input('profile_id'));
 
         $validated = $request->validate([
+            'user_id' => ['missing'],
             'suggested_menu_name' => ['required', 'string', 'min:2', 'max:40'],
             'suggested_category' => ['sometimes', 'nullable', 'string', 'in:makanan_pokok,lauk_protein,sayuran,camilan,minuman'],
             'notes' => ['missing'],
@@ -27,6 +28,7 @@ class FeedbackController extends Controller
             'comment' => ['missing'],
             'description' => ['missing'],
         ], [
+            'user_id.missing' => 'Field user_id dilarang dikirim.',
             'suggested_menu_name.max' => 'Tulis nama menunya saja (maksimal 40 karakter), bukan keluhan kesehatan.',
             'notes.missing' => 'Input teks bebas keluhan tidak diizinkan pada v1.',
             'message.missing' => 'Input teks bebas keluhan tidak diizinkan pada v1.',
@@ -56,6 +58,7 @@ class FeedbackController extends Controller
         $profile = $this->resolveAuthorizedProfile($request, $request->input('profile_id'));
 
         $validated = $request->validate([
+            'user_id' => ['missing'],
             'food_id' => ['required', 'integer', 'exists:foods,id'],
             'report_chip' => ['required', 'string', Rule::in(FoodFeedback::VALID_REPORT_CHIPS)],
             'notes' => ['missing'],
@@ -63,6 +66,7 @@ class FeedbackController extends Controller
             'comment' => ['missing'],
             'description' => ['missing'],
         ], [
+            'user_id.missing' => 'Field user_id dilarang dikirim.',
             'report_chip.in' => 'Pilih salah satu chip laporan resmi: alergen_terlewat, takaran_janggal, gula_garam_keliru, tambahan_tidak_sesuai.',
             'notes.missing' => 'Laporan alergen/gizi 100% berbasis chip tanpa teks bebas.',
             'message.missing' => 'Laporan alergen/gizi 100% berbasis chip tanpa teks bebas.',
@@ -106,6 +110,7 @@ class FeedbackController extends Controller
         }
 
         $validated = $request->validate([
+            'user_id' => ['missing'],
             'food_id' => ['sometimes', 'nullable', 'integer', 'exists:foods,id'],
             'meal_check_event_id' => ['sometimes', 'nullable', 'integer', 'exists:meal_check_events,id'],
             'reaction' => ['required', 'string', 'in:up,down'],
@@ -115,6 +120,7 @@ class FeedbackController extends Controller
             'comment' => ['missing'],
             'description' => ['missing'],
         ], [
+            'user_id.missing' => 'Field user_id dilarang dikirim.',
             'downvote_reason.required_if' => 'Pilih 1 alasan saat menekan tidak cocok (susah_dicari, tidak_cocok_selera, tidak_cocok_kondisi).',
             'notes.missing' => 'Reaksi saran hanya menerima pilihan terstruktur tanpa teks bebas.',
         ]);
@@ -124,6 +130,7 @@ class FeedbackController extends Controller
             'profile_id' => $profile->id,
             'feedback_type' => 'swap_reaction',
             'food_id' => $validated['food_id'] ?? null,
+            'meal_check_event_id' => $validated['meal_check_event_id'] ?? null,
             'reaction' => $validated['reaction'],
             'downvote_reason' => $validated['reaction'] === 'down' ? $validated['downvote_reason'] : null,
             'priority' => 'normal',

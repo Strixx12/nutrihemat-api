@@ -18,7 +18,7 @@
   - **Backend:** PHP `8.2.12`, Laravel 12 REST API (`/api/v1`, **40 rute aktif**), Laravel Sanctum `^4.0` (Bearer Token), Policy Kepemilikan Pertemuan 4 (`ProfilePolicy`, `FoodLogPolicy`, `ProfileFavoritePolicy`), dan `ClinicalGuardService`
   - **Database:** SQLite (*zero-config* default; **11 tabel relasional aditif**: `users`, `foods`, `food_logs`, `daily_nutrition`, `ml_recommendations` + `profiles`, `food_modifiers`, `nutrition_guidelines`, `profile_favorites`, `food_feedbacks`, `meal_check_events`)
   - **Machine Learning:** Python (`scikit-learn`, `pandas`, `numpy`) — Baseline v1 (Random Forest, KNN Cosine Similarity, K-Means Clustering) sedang dipersiapkan adaptasinya ke skema *non-circular* v2.1
-  - **Client & Pengujian:** Aplikasi Mobile Flutter (target integrasi), Postman/Thunder Client Collection (`docs/postman/NutriHemat_Postman_Collection.json`), PHPUnit Feature Tests (**5 suite utama, 41 test / 360 assertions**)
+  - **Client & Pengujian:** Aplikasi Mobile Flutter (target integrasi), Postman/Thunder Client Collection (`docs/postman/NutriHemat_Postman_Collection.json`), PHPUnit Feature Tests (**6 suite utama, 50 test / 414 assertions**)
 
 ### Gambaran Integrasi Sistem
 
@@ -42,7 +42,7 @@ Alur integrasi end-to-end (100% *backwards-compatible* dengan v1 dan diperluas k
 | 2 | **Katalog Emas, Modifiers, Mesin *"Cek Sebelum Sendok"*, Logs v2.1, Rapor 7/30 Hari & Favorites**<br>`/api/v1/foods`, `/foods/safe`, `/modifiers`, `/meal-check`, `/logs` (`PATCH`), `/daily-nutrition/water`, `/reports/summary`, `/favorites` | Selesai | Teruji langsung pada server lokal (24 item emas awal + 15 modifiers terkurasi + 9 pedoman gizi) serta lulus **8/8** `MealCheckClinicalGuardTest`, **7/7** `LogsReportFavoriteApiTest`, dan **3/3** `SchemaAndSeederTest`: 2 lapis GGL (*Strictest Safe Wins*), zero-tolerance alergen PerBPOM (termasuk ebi di Cuko), anti-mitos Tempe/Tahu aman Asam Urat, anti-*health halo* (`positive_tags: []` saat Merah & `tinggi_protein` tersembunyi saat CKD), sakelar level manis minuman, Quick Add *Anti-Hijau Palsu*, dan Rapor 7/30 hari dari `trigger_codes` aktual. |
 | 3 | **3 Titik Feedback Mikro & 4 Menu Admin Kurator**<br>`/api/v1/feedback/*`, `/api/v1/admin/dashboard`, `/admin/foods` (`/publish`, `/hide`), `/admin/guidelines`, `/admin/feedbacks` | Selesai | Lulus **5/5** `FeedbackAndAdminCuratorTest` dan teruji live: menolak teks bebas keluhan medis (`422`), prioritas `high` otomatis untuk `alergen_terlewat`, *Safety-Gated Publishing* (wajib 2 checklist + label sumber jujur + pagar `sodium_mg > 0`), blokir `403` pada pedoman red-flag `is_locked`, serta aksi transaksi `hide_food`, `create_draft`, dan `add_alias`. |
 | 4 | **Integrasi Client / Sistem Lain (Machine Learning & Flutter)**<br>`POST /api/v1/ml/recommend` + Pipeline ML Python + Client Flutter | Dalam pengerjaan | **Backend API:** `POST /api/v1/ml/recommend` lulus kompatibilitas v1 (`200 OK` untuk `2026-11-02`, defisit `36.5g`, Telur Rebus + Tahu Bacem total `Rp 4.500`) sekaligus diperluas filter keamanan alergen, CKD, dan anti-KCl.<br>**Status Machine Learning:** Baseline v1 (`Dataset_NutriTrack_Clean.csv` 651 baris, 0 *nulls*; Random Forest **91,1%**, KNN Cosine Similarity `Tempeh 0,948`, K-Means Silhouette **0,9463** & **0,9755**) telah selesai; **sisa pekerjaan** adalah mengadaptasi pipeline ML menjadi model *non-circular* v2.1 (ekspor `.joblib` + layanan FastAPI) yang berjalan di atas katalog emas v2.1 serta integrasi tampilan 3 Tab / Tampilan Simpel pada aplikasi Flutter. |
-| 5 | **Pengujian Otomatis, Dokumentasi API, GitHub Repo & Google Docs**<br>PHPUnit (`41/41`), Postman Collection v2.1, `API Documentation.md`, Google Doc Tab v2.1 | Selesai | Bug 1 test gagal sebelumnya (`403` vs `422` pada `NutriHematApiTest`) **telah teratasi tuntas** (`forgetGuards()`). Total **41/41 test PHPUnit lulus (360 assertions, 0 failed)**. Folder hasil bersih di `D:\Kuliah\SEMESTER 5\Integrasi Sistem\nutrihemat-api`, dokumentasi API, koleksi Postman v2.1, repo GitHub, dan tab baru Google Docs seluruhnya telah diselaraskan. |
+| 5 | **Pengujian Otomatis, Dokumentasi API, GitHub Repo & Google Docs**<br>PHPUnit (`50/50`), Postman Collection v2.1, `API Documentation.md`, Google Doc Tab v2.1 | Selesai | Bug 1 test gagal sebelumnya (`403` vs `422` pada `NutriHematApiTest`) **telah teratasi tuntas** (`forgetGuards()`). Total **50/50 test PHPUnit lulus (414 assertions, 0 failed)** termasuk 9 uji regresi keselamatan pasca *code review*. Folder hasil bersih di `D:\Kuliah\SEMESTER 5\Integrasi Sistem\nutrihemat-api`, dokumentasi API, koleksi Postman v2.1, repo GitHub, dan tab baru Google Docs seluruhnya telah diselaraskan. |
 
 **Ringkasan:** 4 modul selesai, 1 modul dalam pengerjaan (ekspor FastAPI ML *non-circular* & integrasi klien Flutter) / 5 modul direncanakan | **Progres: 90%**  
 *Status: Dalam pengerjaan (Backend REST API & Kontrak v2.1 Selesai 100%)*
@@ -53,10 +53,10 @@ Alur integrasi end-to-end (100% *backwards-compatible* dengan v1 dan diperluas k
 
 *Tampilkan bukti pengujian API dan konsumsi API oleh sistem lain.*
 
-### Bukti 1 — Pengujian Otomatis PHPUnit (41/41 Passed) & Live HTTP Probe
+### Bukti 1 — Pengujian Otomatis PHPUnit (50/50 Passed) & Live HTTP Probe
 ![Bukti 1 - Pengujian API](screenshots/bukti-1-pengujian-api.png)
 
-- **Sumber Pengujian:** `php artisan test` (41 passed, 360 assertions, 0 failed), `php artisan route:list --path=api` (40 rute aktif), serta pengujian HTTP langsung ke server lokal Laravel (`http://127.0.0.1:8099/api/v1`) dan koleksi `docs/postman/NutriHemat_Postman_Collection.json`.
+- **Sumber Pengujian:** `php artisan test` (50 passed, 414 assertions, 0 failed), `php artisan route:list --path=api` (40 rute aktif), serta pengujian HTTP langsung ke server lokal Laravel (`http://127.0.0.1:8099/api/v1`) dan koleksi `docs/postman/NutriHemat_Postman_Collection.json`.
 - **Detail Verifikasi Live:**
   - `GET /api/v1/foods` tanpa token → HTTP `401 Unauthorized`; `GET /api/v1/foods/9999` (`APP_DEBUG=false`) → HTTP `404 Not Found` tanpa *stack trace*.
   - `POST /api/v1/auth/login` → HTTP `200 OK` (Bearer Token + `primary_profile_id: 1`).
@@ -82,7 +82,7 @@ Alur integrasi end-to-end (100% *backwards-compatible* dengan v1 dan diperluas k
 - **Integrasi Klien Mobile Flutter:** Kontrak 40 endpoint dan Postman Collection v2.1 sudah final & teruji, namun implementasi antarmuka 3 Tab / Tampilan Simpel di Flutter belum tersambung penuh.
 
 ### Solusi / Tindakan yang Sudah Diselesaikan
-- **Bug PHPUnit `403` vs `422` Tuntas:** Menambahkan reset guard Sanctum (`$this->app['auth']->forgetGuards()`) pada helper pengujian multi-token di `NutriHematApiTest`, sehingga seluruh **41/41 test (360 assertions)** lulus 100%.
+- **Bug PHPUnit `403` vs `422` Tuntas:** Menambahkan reset guard Sanctum (`$this->app['auth']->forgetGuards()`) pada helper pengujian multi-token di `NutriHematApiTest`, sehingga seluruh **50/50 test (414 assertions)** lulus 100% termasuk 9 uji regresi *final review* (peringatan alergen `tampilan_simpel`, persistensi makro modifier di `food_logs`/`daily_nutrition`, blokir *hidden food*, dan filter GGL pada `ml/recommend`).
 - **Perapian Repo & Adopsi Penuh Standar Pertemuan 4:** Memisahkan folder kerja bersih `D:\Kuliah\SEMESTER 5\Integrasi Sistem\nutrihemat-api` (menghapus nested `laravel-sanctum/` & contoh `Permintaan*` sementara arsip lama tetap utuh) dan menerapkan `Policy`, `API Resource`, `user_id: missing`, `PATCH`, `DELETE 204`, dan `404` bersih ke resource NutriHemat.
 - **Temuan Keamanan Live Probe Teratasi:** Memperbaiki `ClinicalGuardService::evaluateSingleFood()` dan `tier_2_safe_twins` agar menerapkan `default_modifier_codes` saat menilai minuman racik (`Es Kopi Susu Gula Aren`), sehingga minuman manis default tidak pernah tampil Hijau palsu bagi pengguna Diabetes di `GET /api/v1/foods/safe`.
 

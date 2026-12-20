@@ -27,6 +27,7 @@ class FoodFeedback extends Model
         'profile_id',
         'feedback_type',
         'food_id',
+        'meal_check_event_id',
         'suggested_menu_name',
         'suggested_category',
         'report_chip',
@@ -44,6 +45,7 @@ class FoodFeedback extends Model
             'user_id' => 'integer',
             'profile_id' => 'integer',
             'food_id' => 'integer',
+            'meal_check_event_id' => 'integer',
             'resolved_food_id' => 'integer',
         ];
     }
@@ -61,6 +63,11 @@ class FoodFeedback extends Model
     public function food(): BelongsTo
     {
         return $this->belongsTo(Food::class);
+    }
+
+    public function mealCheckEvent(): BelongsTo
+    {
+        return $this->belongsTo(MealCheckEvent::class);
     }
 
     public function resolvedFood(): BelongsTo

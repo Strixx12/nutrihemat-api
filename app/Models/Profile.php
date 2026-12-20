@@ -135,6 +135,7 @@ class Profile extends Model
         $gymGoal = $attributes['gym_goal'] ?? null;
         $conditions = array_values(array_unique((array) ($attributes['conditions'] ?? [])));
         $hasCkd = (bool) ($attributes['has_ckd'] ?? false);
+        $usesInsulin = (bool) ($attributes['uses_insulin'] ?? false);
         $manualCal = isset($attributes['manual_calorie_target']) ? (int) $attributes['manual_calorie_target'] : null;
         $manualPro = isset($attributes['manual_protein_target']) ? (int) $attributes['manual_protein_target'] : null;
 
@@ -179,13 +180,21 @@ class Profile extends Model
         $fatLimit = (float) ($general?->fat_limit_g ?? 67.0);
         $satFatLimit = 20.0;
 
-        if (in_array('diabetes', $conditions, true)) {
+        if (in_array('diabetes', $conditions, true) || $usesInsulin) {
             $dmLimit = (float) (($guidelinesMap['diabetes_perkeni'] ?? null)?->sugar_limit_g ?? 25.0);
+            if ($usesInsulin) {
+                $insLimit = (float) (($guidelinesMap['insulin_3j'] ?? null)?->sugar_limit_g ?? 25.0);
+                $dmLimit = min($dmLimit, $insLimit);
+            }
             $sugarLimit = min($sugarLimit, $dmLimit);
         }
 
-        if (in_array('hipertensi', $conditions, true)) {
+        if (in_array('hipertensi', $conditions, true) || $hasCkd) {
             $htLimit = (float) (($guidelinesMap['hipertensi_dash'] ?? null)?->sodium_limit_mg ?? 1500.0);
+            if ($hasCkd) {
+                $ckdNaLimit = (float) (($guidelinesMap['ckd_kdigo_2024'] ?? null)?->sodium_limit_mg ?? 1500.0);
+                $htLimit = min($htLimit, $ckdNaLimit);
+            }
             $sodiumLimit = min($sodiumLimit, $htLimit);
         }
 

@@ -15,11 +15,11 @@ class FoodLogResource extends JsonResource
 
         $calories = $isQuickAdd
             ? round((float) ($this->quick_add_calories ?? 0), 1)
-            : round(($food?->calorie_kcal ?? 0) * $servings, 1);
+            : ($this->total_calories !== null ? round((float) $this->total_calories, 1) : round(($food?->calorie_kcal ?? 0) * $servings, 1));
 
         $protein = $isQuickAdd
             ? round((float) ($this->quick_add_protein_g ?? 0), 1)
-            : round(($food?->protein_g ?? 0) * $servings, 1);
+            : ($this->total_protein_g !== null ? round((float) $this->total_protein_g, 1) : round(($food?->protein_g ?? 0) * $servings, 1));
 
         $cost = $isQuickAdd
             ? 0

@@ -6,6 +6,7 @@ use App\Models\Food;
 use App\Models\FoodModifier;
 use App\Models\Profile;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 class ClinicalGuardService
 {
@@ -385,6 +386,127 @@ class ClinicalGuardService
     }
 
     /**
+     * Validasi dan resolusi daftar modifier secara seragam untuk meal-check & food logs.
+     *
+     * @param  array<int, array{code: string, qty?: int, level?: ?string}>  $rawModifiers
+     * @param  array<string, FoodModifier>|null  $modifiersByCode
+     * @return array<int, array{modifier: FoodModifier, qty: int, level: ?string}>
+     */
+    public function validateAndResolveModifiers(array $rawModifiers, ?array $modifiersByCode = null, string $fieldPrefix = 'modifiers'): array
+    {
+        if (empty($rawModifiers)) {
+            return [];
+        }
+
+        if ($modifiersByCode === null) {
+            $codes = array_values(array_unique(array_column($rawModifiers, 'code')));
+            $modifiersByCode = FoodModifier::whereIn('code', $codes)->get()->keyBy('code')->all();
+        }
+
+        $resolved = [];
+        foreach ($rawModifiers as $mIdx => $modInput) {
+            $code = (string) ($modInput['code'] ?? '');
+            if (! isset($modifiersByCode[$code])) {
+                throw ValidationException::withMessages([
+                    "{$fieldPrefix}.{$mIdx}.code" => ["Modifier '{$code}' tidak ditemukan."],
+                ]);
+            }
+
+            /** @var FoodModifier $mod */
+            $mod = $modifiersByCode[$code];
+            $qty = (int) ($modInput['qty'] ?? 1);
+
+            if ($mod->regime === 'binary_zero_tolerance' && $qty > 1) {
+                throw ValidationException::withMessages([
+                    "{$fieldPrefix}.{$mIdx}.qty" => ["Tambahan {$mod->name} bersifat biner (zero-tolerance) dan tidak menerima multiplier lebih dari 1."],
+                ]);
+            }
+
+            if ($mod->regime === 'dose_stepper' && $qty > $mod->max_steps) {
+                throw ValidationException::withMessages([
+                    "{$fieldPrefix}.{$mIdx}.qty" => ["Maksimal takaran {$mod->name} adalah {$mod->max_steps} {$mod->unit_label}."],
+                ]);
+            }
+
+            $resolved[] = [
+                'modifier' => $mod,
+                'qty' => $qty,
+                'level' => $modInput['level'] ?? null,
+            ];
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * Evaluasi GGL untuk entri Quick Add Mode Gym (termasuk proteksi Anti-Hijau Palsu).
+     *
+     * @param  array{sugar_g: float, sodium_mg: float, saturated_fat_g: float, fat_g: float}  $quickGgl
+     * @param  array{sugar_g?: float, sodium_mg?: float, saturated_fat_g?: float, fat_g?: float}  $consumedBefore
+     * @return array{status_color: string, trigger_codes: array<int, string>, clinical_notes: array<int, string>}
+     */
+    public function evaluateQuickAddGgl(
+        Profile $profile,
+        array $quickGgl,
+        array $consumedBefore,
+        string $quickType,
+        bool $hasAllExplicitGgl
+    ): array {
+        $limits = $this->resolveLimits($profile);
+        $conditions = array_values(array_unique((array) ($profile->conditions ?? [])));
+        $hasCondition = ! empty($conditions) || $profile->has_ckd || $profile->uses_insulin;
+        $isGymSurplus = $profile->view_mode === 'gym' && $profile->gym_goal === 'surplus';
+        $nonSugarYellowPct = $profile->fasting_mode ? 0.55 : 0.40;
+        $nonSugarRedPct = $profile->fasting_mode ? 0.75 : 0.60;
+
+        $status = 'green';
+        $triggers = [];
+        $notes = [];
+
+        $checks = [
+            ['key' => 'sugar_g', 'limit' => $limits['daily_sugar_limit_g'], 'code' => 'sugar_high', 'label' => 'Gula', 'yellow_single' => 0.40, 'red_single' => 0.60],
+            ['key' => 'sodium_mg', 'limit' => $limits['daily_sodium_limit_mg'], 'code' => 'sodium_high', 'label' => 'Natrium/Garam', 'yellow_single' => $nonSugarYellowPct, 'red_single' => $nonSugarRedPct],
+            ['key' => 'saturated_fat_g', 'limit' => $limits['daily_sat_fat_limit_g'], 'code' => 'saturated_fat_high', 'label' => 'Lemak Jenuh', 'yellow_single' => $nonSugarYellowPct, 'red_single' => $nonSugarRedPct],
+        ];
+        if (! $isGymSurplus) {
+            $checks[] = ['key' => 'fat_g', 'limit' => $limits['daily_fat_limit_g'], 'code' => 'fat_high', 'label' => 'Lemak Total', 'yellow_single' => $nonSugarYellowPct, 'red_single' => $nonSugarRedPct];
+        }
+
+        foreach ($checks as $check) {
+            $limit = max(0.1, (float) $check['limit']);
+            $itemVal = (float) ($quickGgl[$check['key']] ?? 0);
+            $cumVal = (float) ($consumedBefore[$check['key']] ?? 0) + $itemVal;
+            $singleRatio = $itemVal / $limit;
+            $cumRatio = $cumVal / $limit;
+
+            if ($cumRatio > 1.0 || ($hasCondition && $singleRatio > $check['red_single'])) {
+                $status = 'red';
+                $triggers[] = $check['code'];
+                $notes[] = "{$check['label']} pada Quick Add melampaui batas aman harian/sesi untuk profil ini.";
+            } elseif ($cumRatio >= 0.75 || $singleRatio > $check['yellow_single']) {
+                if ($status === 'green') {
+                    $status = 'yellow';
+                }
+                $triggers[] = $check['code'];
+                $notes[] = "{$check['label']} pada Quick Add mendekati batas harian.";
+            }
+        }
+
+        // Anti-Hijau Palsu: Gym komorbid + makanan_biasa tanpa angka GGL lengkap -> tidak boleh Hijau
+        if ($status === 'green' && $hasCondition && $quickType === 'makanan_biasa' && ! $hasAllExplicitGgl) {
+            $status = 'yellow';
+            $triggers[] = 'ggl_unverified_quick_add';
+            $notes[] = 'GGL (gula, natrium, lemak jenuh) tidak diisi lengkap untuk makanan biasa pada profil komorbid — status tidak dinilai Hijau demi keamanan kondisimu.';
+        }
+
+        return [
+            'status_color' => $status,
+            'trigger_codes' => array_values(array_unique($triggers)),
+            'clinical_notes' => array_values(array_unique($notes)),
+        ];
+    }
+
+    /**
      * Hitung kontribusi nutrisi 1 modifier (dose_stepper, sweetness_switch, binary_zero_tolerance).
      */
     public function computeModifierImpact(FoodModifier $mod, int $qty = 1, ?string $levelKey = null): array
@@ -497,6 +619,17 @@ class ClinicalGuardService
     {
         if ($profile->view_mode === 'tampilan_simpel') {
             $icons = [];
+            $hasAllergen = collect($triggers)->contains(fn (string $t) => str_starts_with($t, 'allergen_'));
+
+            if ($hasAllergen) {
+                $icons[] = '🚫 Mengandung alergen — jangan dimakan';
+            }
+            if (in_array('gout_high_purine', $triggers, true)) {
+                $icons[] = '🔴 Pemicu asam urat — hindari';
+            }
+            if (in_array('gerd_trigger', $triggers, true)) {
+                $icons[] = '🔴 Pemicu GERD — hindari';
+            }
             if (in_array('sugar_high', $triggers, true)) {
                 $icons[] = '🍬 Gula terlalu tinggi';
             }
@@ -506,8 +639,10 @@ class ClinicalGuardService
             if (in_array('saturated_fat_high', $triggers, true) || in_array('fat_high', $triggers, true)) {
                 $icons[] = '🫧 Minyak / santan tinggi';
             }
-            if ($status === 'green' || empty($icons)) {
-                $icons[] = $status === 'green' ? '🟢 Aman dimakan' : '🟡 Makan sedikit saja';
+            if ($status === 'green') {
+                $icons = ['🟢 Aman dimakan'];
+            } elseif (empty($icons)) {
+                $icons[] = $status === 'red' ? '🔴 Tidak disarankan' : '🟡 Makan sedikit saja';
             }
 
             return [
@@ -585,7 +720,9 @@ class ClinicalGuardService
             }
 
             if (empty($tier1) && ! $hasAllergenTrigger) {
-                $tier1[] = 'Kurangi porsi menjadi 0.5 porsi biasa dan imbangi dengan air putih atau sayur bening non-santan.';
+                $tier1[] = $profile->fluid_restriction
+                    ? 'Kurangi porsi menjadi 0.5 porsi biasa dan pilih lauk kukus/rebus sesuai anjuran batas cairan dokter.'
+                    : 'Kurangi porsi menjadi 0.5 porsi biasa dan imbangi dengan air putih atau sayur bening non-santan.';
             }
 
             // Tangga 2: 2 Kembaran Aman saat MERAH

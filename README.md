@@ -38,7 +38,7 @@ Server berjalan di `http://127.0.0.1:8000` (40 endpoint aktif di `/api/v1`, 11 t
 php artisan test
 ```
 
-Status terverifikasi: **41 passed (360 assertions), 0 failed**.
+Status terverifikasi: **50 passed (414 assertions), 0 failed**.
 
 ### Akun Uji Siap Pakai (Hasil Seeder)
 

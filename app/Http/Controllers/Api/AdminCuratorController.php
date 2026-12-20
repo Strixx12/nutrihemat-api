@@ -346,6 +346,11 @@ class AdminCuratorController extends Controller
                         'admin_action' => ['Aksi create_draft hanya berlaku untuk usulan menu yang memiliki nama usulan.'],
                     ]);
                 }
+                if ($feedback->resolved_food_id !== null) {
+                    throw ValidationException::withMessages([
+                        'admin_action' => ['Draft makanan untuk usulan ini sudah dibuat sebelumnya.'],
+                    ]);
+                }
                 $newFood = Food::create([
                     'food_name' => $feedback->suggested_menu_name,
                     'serving_unit' => 'porsi',
@@ -375,11 +380,16 @@ class AdminCuratorController extends Controller
                 $feedback->resolved_food_id = $newFood->id;
                 $feedback->status = 'resolved';
             } elseif ($action === 'add_alias') {
+                $aliasName = trim((string) $feedback->suggested_menu_name);
+                if ($aliasName === '') {
+                    throw ValidationException::withMessages([
+                        'admin_action' => ['Aksi add_alias hanya berlaku untuk usulan menu yang memiliki suggested_menu_name.'],
+                    ]);
+                }
                 $targetFood = Food::findOrFail($validated['resolved_food_id']);
                 $aliases = array_values((array) ($targetFood->aliases ?? []));
-                $aliasName = trim((string) $feedback->suggested_menu_name);
                 $exists = collect($aliases)->contains(fn ($a) => mb_strtolower((string) $a) === mb_strtolower($aliasName));
-                if ($aliasName !== '' && ! $exists) {
+                if (! $exists) {
                     $aliases[] = $aliasName;
                     $targetFood->update(['aliases' => $aliases]);
                 }

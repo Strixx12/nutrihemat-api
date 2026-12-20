@@ -159,12 +159,15 @@ class AuthController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
+            'user_id' => ['missing'],
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'weight_kg' => ['sometimes', 'required', 'numeric', 'min:25', 'max:250'],
             'height_cm' => ['sometimes', 'required', 'numeric', 'min:100', 'max:230'],
             'age' => ['sometimes', 'required', 'integer', 'min:10', 'max:110'],
             'gender' => ['sometimes', 'required', 'string', 'in:male,female,L,P'],
             'activity_level' => ['sometimes', 'required', 'string', 'in:sedentary,light,moderate,active'],
+        ], [
+            'user_id.missing' => 'Field user_id dilarang dikirim.',
         ]);
 
         $user->fill($validated);

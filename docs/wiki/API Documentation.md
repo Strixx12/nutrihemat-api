@@ -20,7 +20,7 @@ php artisan migrate:fresh --seed
 php artisan serve
 ```
 
-> **Catatan:** Untuk Git Bash / macOS / Linux ganti `copy` menjadi `cp`. Verifikasi daftar rute: `php artisan route:list --path=api` (40 rute aktif). Jalankan test otomatis: `php artisan test` (**41 passed, 360 assertions**).
+> **Catatan:** Untuk Git Bash / macOS / Linux ganti `copy` menjadi `cp`. Verifikasi daftar rute: `php artisan route:list --path=api` (40 rute aktif). Jalankan test otomatis: `php artisan test` (**50 passed, 414 assertions**).
 
 ### B. Pengaturan Dasar Header & Auth
 

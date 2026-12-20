@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\AuthorizesProfileAccess;
 use App\Http\Controllers\Controller;
 use App\Models\Food;
+use App\Models\FoodModifier;
 use App\Models\MlRecommendation;
 use App\Models\User;
 use App\Services\ClinicalGuardService;
@@ -55,24 +56,29 @@ class MlRecommendationController extends Controller
             $clinicalFlags[] = 'ckd_protein_cap_active';
             $reasoning = "Profil memiliki pagar CKD (KDIGO 2024): target protein dikunci konservatif ({$targetProtein}g). Rekomendasi tambahan protein tinggi otomatis dibatasi demi keamanan ginjal.";
         } elseif ($deficitProtein <= 0) {
-            $reasoning = "Asupan protein harian Anda ({$currentProtein}g) telah memenuhi target fisik harian ({$targetProtein}g). Pertahankan pola makan seimbang dan cukup air putih.";
+            $hydrationTip = $profile->fluid_restriction
+                ? 'Pertahankan pola makan seimbang sesuai batas cairan dokter Anda.'
+                : 'Pertahankan pola makan seimbang dan cukup air putih.';
+            $reasoning = "Asupan protein harian Anda ({$currentProtein}g) telah memenuhi target fisik harian ({$targetProtein}g). {$hydrationTip}";
         } else {
             $reasoning = "Asupan protein harian baru mencapai {$percentage}% dari target fisik Anda. Diperlukan opsi protein murah.";
 
-            $isSafeCandidate = function (Food $food) use ($allergens, $conditions): bool {
-                $foodAllergens = (array) ($food->allergen_tags ?? []);
-                if (! empty(array_intersect($foodAllergens, $allergens))) {
-                    return false;
-                }
-                // Anti-mitos Gout: hanya blok purin hewani tinggi (Tempe & Tahu aman!)
-                if (in_array('asam_urat', $conditions, true) && $food->purine_level === 'high' && ! $food->is_plant_purine) {
-                    return false;
-                }
-                if (in_array('gerd', $conditions, true) && $food->is_gerd_trigger) {
-                    return false;
-                }
+            $consumedTotals = [
+                'calories' => (float) $summary->total_calories,
+                'protein_g' => (float) $summary->total_protein,
+                'carbs_g' => (float) $summary->total_carbs,
+                'fat_g' => (float) $summary->total_fat,
+                'sugar_g' => (float) $summary->total_sugar_g,
+                'sodium_mg' => (float) $summary->total_sodium_mg,
+                'saturated_fat_g' => (float) $summary->total_saturated_fat_g,
+            ];
+            $modifiersByCode = FoodModifier::all()->keyBy('code')->all();
 
-                return true;
+            // 1 Pagar Klinis Tunggal: delegasikan keamanan alergen, gout, GERD & sisa GGL ke ClinicalGuardService
+            $isSafeCandidate = function (Food $food) use ($profile, $consumedTotals, $modifiersByCode): bool {
+                $eval = $this->guard->evaluateSingleFood($profile, $food, $consumedTotals, $modifiersByCode);
+
+                return $eval['remaining_balance_status'] !== 'red';
             };
 
             $candidates = Food::published()
