@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\FoodController;
 use App\Http\Controllers\Api\FoodLogController;
+use App\Http\Controllers\Api\FoodModifierController;
+use App\Http\Controllers\Api\MealCheckController;
 use App\Http\Controllers\Api\MlRecommendationController;
 use App\Http\Controllers\Api\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -33,10 +35,15 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::patch('/profiles/{profile}', [ProfileController::class, 'update']);
         Route::delete('/profiles/{profile}', [ProfileController::class, 'destroy']);
 
-        // Master Data Makanan Ekonomis
+        // Katalog Makanan Emas, Modifiers & Jelajah "Aman Untukmu"
         Route::get('/foods', [FoodController::class, 'index']);
+        Route::get('/foods/safe', [FoodController::class, 'safe']);
         Route::get('/foods/{id}', [FoodController::class, 'show'])->whereNumber('id');
         Route::post('/foods', [FoodController::class, 'store'])->middleware('role:admin');
+        Route::get('/modifiers', [FoodModifierController::class, 'index']);
+
+        // Flagship "Cek Sebelum Sendok" (1 Pagar Klinis Tunggal)
+        Route::post('/meal-check', [MealCheckController::class, 'check']);
 
         // Catatan Konsumsi Harian (Food Logs)
         Route::get('/logs', [FoodLogController::class, 'index']);
