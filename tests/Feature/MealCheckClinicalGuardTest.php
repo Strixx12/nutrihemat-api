@@ -324,6 +324,13 @@ class MealCheckClinicalGuardTest extends TestCase
             $this->assertSame('green', $item['remaining_balance_status']);
         }
 
+        // Minuman racik default normal (28g gula) TIDAK boleh muncul hijau untuk DM di Jelajah Aman Untukmu
+        $dmProfile = $this->makeProfile($this->user, ['conditions' => ['diabetes']]);
+        $dmSafe = $this->api('user', 'GET', "/api/v1/foods/safe?profile_id={$dmProfile->id}&date=2026-12-21")
+            ->assertOk();
+        $kopi = collect($dmSafe->json('data'))->firstWhere('id', 20);
+        $this->assertSame('red', $kopi['intrinsic_status']);
+
         // Cross-account profile_id -> 403
         $this->api('admin', 'GET', "/api/v1/foods/safe?profile_id={$htProfile->id}")
             ->assertForbidden();

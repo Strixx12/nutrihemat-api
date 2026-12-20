@@ -333,10 +333,14 @@ class ClinicalGuardService
 
     /**
      * Evaluasi 1 makanan untuk Mode Jelajah "Aman Untukmu" (memisahkan sifat umum vs sisa jatah hari ini).
+     * Menerapkan default_modifier_codes agar minuman racik/komposit dinilai sesuai sajian defaultnya.
+     *
+     * @param  array<string, FoodModifier>|null  $modifiersByCode
      */
-    public function evaluateSingleFood(Profile $profile, Food $food, array $consumedTotals = []): array
+    public function evaluateSingleFood(Profile $profile, Food $food, array $consumedTotals = [], ?array $modifiersByCode = null): array
     {
-        $item = [['food' => $food, 'serving_count' => 1.0, 'preparation_code' => null, 'modifiers' => []]];
+        $defaultModifiers = $this->resolveDefaultModifiersForFood($food, $modifiersByCode);
+        $item = [['food' => $food, 'serving_count' => 1.0, 'preparation_code' => null, 'modifiers' => $defaultModifiers]];
 
         $intrinsic = $this->evaluatePlate($profile, $item, [], false);
         $remaining = $this->evaluatePlate($profile, $item, $consumedTotals, false);
@@ -349,6 +353,35 @@ class ClinicalGuardService
             'positive_tags' => $remaining['positive_tags'],
             'trigger_codes' => $remaining['trigger_codes'],
         ];
+    }
+
+    /**
+     * @param  array<string, FoodModifier>|null  $modifiersByCode
+     * @return array<int, array{modifier: FoodModifier, qty: int, level: ?string}>
+     */
+    private function resolveDefaultModifiersForFood(Food $food, ?array $modifiersByCode = null): array
+    {
+        $codes = (array) ($food->default_modifier_codes ?? []);
+        if (empty($codes)) {
+            return [];
+        }
+
+        if ($modifiersByCode === null) {
+            $modifiersByCode = FoodModifier::whereIn('code', $codes)->get()->keyBy('code')->all();
+        }
+
+        $resolved = [];
+        foreach ($codes as $code) {
+            if (isset($modifiersByCode[$code])) {
+                $resolved[] = [
+                    'modifier' => $modifiersByCode[$code],
+                    'qty' => 1,
+                    'level' => null,
+                ];
+            }
+        }
+
+        return $resolved;
     }
 
     /**
@@ -571,6 +604,8 @@ class ClinicalGuardService
                     $candidates = $candidates->concat($more);
                 }
 
+                $allModifiersByCode = FoodModifier::all()->keyBy('code')->all();
+
                 /** @var Collection<int, Food> $candidates */
                 foreach ($candidates as $candidate) {
                     if (count($tier2) >= 2) {
@@ -580,7 +615,7 @@ class ClinicalGuardService
                         'food' => $candidate,
                         'serving_count' => 1.0,
                         'preparation_code' => null,
-                        'modifiers' => [],
+                        'modifiers' => $this->resolveDefaultModifiersForFood($candidate, $allModifiersByCode),
                     ]], $consumed, false);
 
                     if ($eval['status_color'] === 'green') {

@@ -106,8 +106,10 @@ class FoodController extends Controller
             $query->whereJsonContains('positive_tags', $validated['positive_tag']);
         }
 
-        $items = $query->get()->map(function (Food $food) use ($profile, $consumedTotals, $request): array {
-            $eval = $this->guard->evaluateSingleFood($profile, $food, $consumedTotals);
+        $modifiersByCode = FoodModifier::all()->keyBy('code')->all();
+
+        $items = $query->get()->map(function (Food $food) use ($profile, $consumedTotals, $modifiersByCode, $request): array {
+            $eval = $this->guard->evaluateSingleFood($profile, $food, $consumedTotals, $modifiersByCode);
 
             return array_merge((new FoodResource($food))->resolve($request), $eval);
         });
