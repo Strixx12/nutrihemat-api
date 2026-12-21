@@ -46,6 +46,37 @@ class ReportController extends Controller
         $greenDays = $dailyRows->where('overall_status', 'green')->count();
         $yellowDays = $dailyRows->where('overall_status', 'yellow')->count();
         $redDays = $dailyRows->where('overall_status', 'red')->count();
+        $neutralDays = $dailyRows->where('overall_status', 'neutral')->count();
+
+        // Penghematan Jujur (v3.0): HANYA gula tambahan & garam dari selisih standar -> simpan nyata
+        // Pada profil Bulking / Tampilan Simpel (cegah anti-ED / kurang gizi), balik fokus ke pencapaian protein
+        $savedSugarG = round((float) $logs->sum('saved_sugar_g'), 1);
+        $savedSodiumMg = round((float) $logs->sum('saved_sodium_mg'), 1);
+        $savedSugarTsp = round($savedSugarG / 4.0, 2);
+        $savedSaltTsp = round($savedSodiumMg / 2000.0, 2);
+        $sugarTspStr = $this->guard->formatTeaspoons($savedSugarTsp);
+        $saltTspStr = $this->guard->formatTeaspoons($savedSaltTsp);
+        $proteinDaysMet = $dailyRows->where('protein_status', 'PROTEIN_TERPENUHI')->count();
+
+        $isProteinFocus = ($profile->view_mode === 'gym' && $profile->gym_goal === 'surplus')
+            || $profile->view_mode === 'tampilan_simpel';
+
+        $honestSavings = [
+            'mode' => $isProteinFocus ? 'protein_focus' : 'sugar_sodium_saved',
+            'saved_sugar_g' => $savedSugarG,
+            'saved_sugar_tsp' => $savedSugarTsp,
+            'saved_sodium_mg' => $savedSodiumMg,
+            'saved_salt_tsp' => $savedSaltTsp,
+            'protein_days_met' => $proteinDaysMet,
+            'highlight_text' => $isProteinFocus
+                ? "Target protein tercapai {$proteinDaysMet}/{$days} hari — mantap menjaga kekuatan tubuh!"
+                : "Kamu berhasil menghindari ≈{$sugarTspStr} sdt gula tambahan & ≈{$saltTspStr} sdt garam.",
+        ];
+
+        // Teks berbagi WA ramah UU PDP: NOL label diagnosis medis!
+        $shareSummaryText = $profile->view_mode === 'tampilan_simpel'
+            ? "Hebat! {$profile->name} mencatat {$greenDays} hari makan lebih aman dalam {$days} hari terakhir."
+            : "Ringkasan pola makan mandiri {$days} hari: {$loggedDaysCount}/{$days} hari tercatat, {$greenDays} hari pas dengan target harian.";
 
         // Top 3 Pemicu Berulang dihitung strictly dari food_logs.trigger_codes yang benar-benar dikonsumsi
         $triggerFreq = [];
@@ -89,6 +120,9 @@ class ReportController extends Controller
                 'green_days' => $greenDays,
                 'yellow_days' => $yellowDays,
                 'red_days' => $redDays,
+                'neutral_days' => $neutralDays,
+                'honest_savings' => $honestSavings,
+                'share_summary_text' => $shareSummaryText,
                 'daily_ranges' => $dailyRanges,
                 'top_recurring_triggers' => $topTriggers,
                 'active_conditions' => array_values((array) ($profile->conditions ?? [])),

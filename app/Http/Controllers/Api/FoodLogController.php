@@ -67,6 +67,27 @@ class FoodLogController extends Controller
         $balancingCard = $hasCautionToday
             ? 'Sebagian asupan hari ini mendekati/melewati batas GGL. Pilih lauk kukus/rebus dan perbanyak sayur bening pada jam makan berikutnya.'
             : null;
+        $firstBiteTip = $logs->isNotEmpty() ? $this->guard->buildFirstBiteTip($profile, $logs->last()?->food) : null;
+
+        // v3.0 1 Slot Pesan Pintar (tidak pernah bertumpuk: fresh_start -> first_bite_tip -> balancing_card)
+        $smartMessageSlot = null;
+        if ($needsFreshStart) {
+            $smartMessageSlot = [
+                'type' => 'fresh_start',
+                'title' => 'Mulai Segar Hari Ini',
+                'message' => 'Mulai Segar Hari Ini — tidak perlu khawatir soal hari sebelumnya.',
+                'requires_ack' => false,
+            ];
+        } elseif ($firstBiteTip !== null) {
+            $smartMessageSlot = array_merge(['type' => 'first_bite_tip'], $firstBiteTip);
+        } elseif ($balancingCard !== null) {
+            $smartMessageSlot = [
+                'type' => 'balancing_card',
+                'title' => 'Saran Penyeimbang',
+                'message' => $balancingCard,
+                'requires_ack' => false,
+            ];
+        }
 
         return response()->json([
             'success' => true,
@@ -95,10 +116,13 @@ class FoodLogController extends Controller
                 ],
                 'cards' => [
                     'water_tracker_visible' => ! $profile->fluid_restriction,
+                    'fasting_badge_visible' => (bool) $profile->fasting_mode,
                     'needs_fresh_start_card' => $needsFreshStart,
                     'fresh_start_message' => $needsFreshStart ? 'Mulai Segar Hari Ini — tidak perlu khawatir soal hari sebelumnya.' : null,
                     'balancing_card' => $balancingCard,
+                    'first_bite_tip' => $firstBiteTip,
                 ],
+                'smart_message_slot' => $smartMessageSlot,
                 'logs' => FoodLogResource::collection($logs)->resolve($request),
             ],
         ]);
@@ -154,6 +178,7 @@ class FoodLogController extends Controller
                 'food_id' => ['required', 'integer', 'exists:foods,id'],
                 'serving_count' => ['required', 'numeric', 'min:0.5', 'max:20'],
                 'preparation_code' => ['sometimes', 'nullable', 'string', 'max:40'],
+                'cup_size' => ['sometimes', 'nullable', 'string', 'in:reguler,besar'],
                 'modifiers' => ['sometimes', 'array'],
                 'modifiers.*.code' => ['required_with:modifiers', 'string', 'exists:food_modifiers,code'],
                 'modifiers.*.qty' => ['sometimes', 'integer', 'min:1', 'max:5'],
@@ -192,6 +217,7 @@ class FoodLogController extends Controller
         ] : [];
 
         $clinicalNotes = [];
+        $firstBiteTip = null;
 
         if ($isQuickAdd) {
             $quickType = $validated['quick_add_type'] ?? 'makanan_biasa';
@@ -253,6 +279,8 @@ class FoodLogController extends Controller
 
             $servings = (float) $validated['serving_count'];
             $prepCode = $validated['preparation_code'] ?? null;
+            $cupSize = $validated['cup_size'] ?? null;
+            $hasExplicitModKey = array_key_exists('modifiers', $validated);
 
             // Kompatibilitas v1: TIDAK auto-apply default modifiers saat key `modifiers` tidak dikirim
             $resolvedModifiers = ! empty($validated['modifiers'])
@@ -269,10 +297,17 @@ class FoodLogController extends Controller
                 'food' => $food,
                 'serving_count' => $servings,
                 'preparation_code' => $prepCode,
+                'cup_size' => $cupSize,
                 'modifiers' => $resolvedModifiers,
             ]], $consumedBefore, false);
 
+            // Penghematan Jujur (hanya dihitung bila user eksplisit mengubah modifier / olahan)
+            $savings = ($hasExplicitModKey || $prepCode !== null || $cupSize !== null)
+                ? $this->guard->computeHonestSavings($food, $servings, $prepCode, $resolvedModifiers, $cupSize)
+                : ['saved_sugar_g' => 0.0, 'saved_sodium_mg' => 0.0];
+
             $clinicalNotes = $eval['clinical_warnings'];
+            $firstBiteTip = $this->guard->buildFirstBiteTip($profile, $food);
 
             $log = FoodLog::create([
                 'user_id' => $user->id,
@@ -282,6 +317,7 @@ class FoodLogController extends Controller
                 'meal_type' => $validated['meal_type'],
                 'preparation_code' => $prepCode,
                 'applied_modifiers' => $storedModifiers,
+                'cup_size' => $cupSize,
                 'total_calories' => $eval['plate_totals']['calories'],
                 'total_protein_g' => $eval['plate_totals']['protein_g'],
                 'total_carbs_g' => $eval['plate_totals']['carbs_g'],
@@ -289,6 +325,8 @@ class FoodLogController extends Controller
                 'total_sugar_g' => $eval['plate_totals']['sugar_g'],
                 'total_sodium_mg' => $eval['plate_totals']['sodium_mg'],
                 'total_saturated_fat_g' => $eval['plate_totals']['saturated_fat_g'],
+                'saved_sugar_g' => $savings['saved_sugar_g'],
+                'saved_sodium_mg' => $savings['saved_sodium_mg'],
                 'status_color' => $eval['status_color'],
                 'trigger_codes' => $eval['trigger_codes'],
                 'is_quick_add' => false,
@@ -308,6 +346,7 @@ class FoodLogController extends Controller
             'message' => 'Catatan konsumsi berhasil ditambahkan',
             'data' => array_merge((new FoodLogResource($log))->resolve($request), [
                 'clinical_notes' => $clinicalNotes,
+                'first_bite_tip' => $firstBiteTip,
             ]),
         ], 201);
     }
@@ -323,6 +362,7 @@ class FoodLogController extends Controller
             'meal_type' => ['sometimes', 'required', 'string', Rule::in(FoodLog::VALID_MEAL_TYPES)],
             'log_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'preparation_code' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'cup_size' => ['sometimes', 'nullable', 'string', 'in:reguler,besar'],
         ], [
             'user_id.missing' => 'Field user_id dilarang dikirim.',
         ]);
@@ -406,8 +446,13 @@ class FoodLogController extends Controller
                 'food' => $log->food,
                 'serving_count' => (float) $log->serving_count,
                 'preparation_code' => $log->preparation_code,
+                'cup_size' => $log->cup_size,
                 'modifiers' => $resolvedModifiers,
             ]], $consumedOther, false);
+
+            $savings = (! empty($log->applied_modifiers) || $log->preparation_code !== null || $log->cup_size !== null)
+                ? $this->guard->computeHonestSavings($log->food, (float) $log->serving_count, $log->preparation_code, $resolvedModifiers, $log->cup_size)
+                : ['saved_sugar_g' => 0.0, 'saved_sodium_mg' => 0.0];
 
             $log->total_calories = $eval['plate_totals']['calories'];
             $log->total_protein_g = $eval['plate_totals']['protein_g'];
@@ -416,6 +461,8 @@ class FoodLogController extends Controller
             $log->total_sugar_g = $eval['plate_totals']['sugar_g'];
             $log->total_sodium_mg = $eval['plate_totals']['sodium_mg'];
             $log->total_saturated_fat_g = $eval['plate_totals']['saturated_fat_g'];
+            $log->saved_sugar_g = $savings['saved_sugar_g'];
+            $log->saved_sodium_mg = $savings['saved_sodium_mg'];
             $log->status_color = $eval['status_color'];
             $log->trigger_codes = $eval['trigger_codes'];
         }
@@ -582,10 +629,13 @@ class FoodLogController extends Controller
         $sugarLimit = max(1.0, (float) $profile->daily_sugar_limit_g);
         $sodiumLimit = max(1.0, (float) $profile->daily_sodium_limit_mg);
         $satFatLimit = max(1.0, (float) $profile->daily_sat_fat_limit_g);
+        $hasClinicalCondition = ! empty((array) ($profile->conditions ?? [])) || (bool) $profile->uses_insulin;
 
         $overallStatus = 'green';
-        if ($hasRed || $sugar > $sugarLimit || $sodium > $sodiumLimit || $satFat > $satFatLimit) {
-            $overallStatus = 'red';
+        if ($profile->has_ckd && ! $hasRed) {
+            $overallStatus = 'neutral';
+        } elseif ($hasRed || $sugar > $sugarLimit || $sodium > $sodiumLimit || $satFat > $satFatLimit) {
+            $overallStatus = $hasClinicalCondition ? 'red' : 'yellow';
         } elseif ($hasYellow || $sugar >= $sugarLimit * 0.75 || $sodium >= $sodiumLimit * 0.75 || $satFat >= $satFatLimit * 0.75) {
             $overallStatus = 'yellow';
         }

@@ -42,9 +42,12 @@ class SchemaAndSeederTest extends TestCase
             $this->assertTrue(Schema::hasTable($table), "Missing table: {$table}");
         }
 
-        // 24 published golden foods, keeping exact 2 Tempe matches for v1 compat
-        $this->assertSame(24, Food::published()->count());
+        // 26 published golden foods (v3.0 adds Paket Warteg & Gorengan), keeping exact 2 Tempe matches for v1 compat
+        $this->assertSame(26, Food::published()->count());
         $this->assertSame(2, Food::where('food_name', 'like', '%Tempe%')->count());
+        $this->assertSame(4, Food::published()->where('is_guest_featured', true)->count());
+        $this->assertContains('kaya_zat_besi', Food::find(5)->positive_tags);
+        $this->assertSame('±350g', Food::find(25)->portion_grams_ml);
 
         // Anti-myth plant purine on Tempe & Tahu vs animal high purine on Jeroan
         $this->assertTrue(Food::find(7)->is_plant_purine);

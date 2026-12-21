@@ -80,7 +80,7 @@ class DatabaseSeeder extends Seeder
         $natasya->ensurePrimaryProfile();
         $sultan->ensurePrimaryProfile();
 
-        // 2. Katalog 24 Item Emas Awal (ID 1-12 kompatibel 100% v1, ID 13-24 hasil Audit 01-ide-produk)
+        // 2. Katalog 26 Item Emas Awal (ID 1-12 kompatibel 100% v1, ID 13-24 v2.1, ID 25-26 v3.0 FINAL LOCKED)
         // Catatan: Hanya ID 7 dan ID 12 yang mengandung kata "Tempe" pada food_name demi kompatibilitas ?search=Tempe (2 item).
         $foods = [
             [
@@ -911,10 +911,115 @@ class DatabaseSeeder extends Seeder
                 'allergen_bpom_checked' => true,
                 'requires_nonzero_sodium' => true,
             ],
+            // === 2 ITEM EMAS TAMBAHAN v3.0 (MODE TAMU 4 KARTU: ID 13, 20, 25, 26) ===
+            [
+                'id' => 25,
+                'food_name' => 'Paket Warteg (Nasi + Lauk + Sayur)',
+                'serving_unit' => 'porsi',
+                'portion_grams_ml' => '±350g',
+                'calorie_kcal' => 540.0,
+                'protein_g' => 20.0,
+                'carbs_g' => 68.0,
+                'fat_g' => 19.0,
+                'fiber_g' => 4.5,
+                'sugar_g' => 6.0,
+                'sodium_mg' => 780.0,
+                'saturated_fat_g' => 6.5,
+                'purine_level' => 'moderate',
+                'is_plant_purine' => true,
+                'is_soupy_fluid' => false,
+                'is_protective_veg' => true,
+                'is_gerd_trigger' => false,
+                'is_soft_texture' => true,
+                'has_warung_cross_contam_risk' => true,
+                'is_guest_featured' => true,
+                'estimated_price_idr' => 14000,
+                'category' => 'makanan_pokok',
+                'food_type' => 'preset',
+                'aliases' => ['paket warteg', 'nasi rames', 'nasi campur warteg'],
+                'preparations' => [
+                    ['code' => 'standar', 'label' => 'Porsi Standar', 'calorie_delta' => 0, 'fat_delta' => 0, 'sodium_delta' => 0],
+                    ['code' => 'nasi_setengah', 'label' => 'Nasi Setengah', 'calorie_delta' => -102, 'carbs_delta' => -22, 'fat_delta' => 0, 'sodium_delta' => 0],
+                ],
+                'default_modifier_codes' => ['kecap_manis'],
+                'hidden_modifier_codes' => ['level_manis_minuman', 'cuko_pempek'],
+                'allergen_tags' => ['kedelai'],
+                'positive_tags' => ['tinggi_protein', 'tinggi_serat', 'kaya_zat_besi'],
+                'source_label' => 'estimasi_porsi_rumah_tangga',
+                'curation_status' => 'published',
+                'source_reference_checked' => true,
+                'allergen_bpom_checked' => true,
+                'requires_nonzero_sodium' => true,
+            ],
+            [
+                'id' => 26,
+                'food_name' => 'Gorengan (Bakwan / Tahu Isi)',
+                'serving_unit' => 'buah',
+                'portion_grams_ml' => '±65g',
+                'calorie_kcal' => 145.0,
+                'protein_g' => 3.5,
+                'carbs_g' => 15.0,
+                'fat_g' => 8.5,
+                'fiber_g' => 1.2,
+                'sugar_g' => 1.0,
+                'sodium_mg' => 240.0,
+                'saturated_fat_g' => 3.8,
+                'purine_level' => 'low',
+                'is_plant_purine' => true,
+                'is_soupy_fluid' => false,
+                'is_protective_veg' => false,
+                'is_gerd_trigger' => true,
+                'is_soft_texture' => false,
+                'has_warung_cross_contam_risk' => true,
+                'is_guest_featured' => true,
+                'estimated_price_idr' => 2000,
+                'category' => 'camilan',
+                'food_type' => 'single_dish',
+                'aliases' => ['bakwan', 'bala-bala', 'tahu isi', 'gorengan'],
+                'preparations' => [],
+                'default_modifier_codes' => ['saus_sambal_sachet'],
+                'hidden_modifier_codes' => ['level_manis_minuman', 'cuko_pempek'],
+                'allergen_tags' => ['gluten_gandum', 'kedelai'],
+                'positive_tags' => [],
+                'source_label' => 'estimasi_porsi_rumah_tangga',
+                'curation_status' => 'published',
+                'source_reference_checked' => true,
+                'allergen_bpom_checked' => true,
+                'requires_nonzero_sodium' => true,
+            ],
         ];
 
+        $portionMap = [
+            1 => '±150g', 2 => '±85g', 3 => '±100g', 4 => '±250ml',
+            5 => '±55g', 6 => '±75g', 7 => '±50g', 8 => '±50g',
+            9 => '±90g', 10 => '±100g', 11 => '±100g', 12 => '±45g',
+            13 => '±300ml', 14 => '±100g', 15 => '±320g', 16 => '±220g',
+            17 => '±300ml', 18 => '±100g', 19 => '±100g', 20 => '±300ml',
+            21 => '±250ml', 22 => '±40g kering', 23 => '±60g', 24 => '±350g',
+        ];
+        $warungRiskIds = [3, 13, 14, 15, 16, 17, 24];
+        $guestFeaturedIds = [13, 20];
+        $ironRichIds = [3, 5, 6, 7, 9, 12, 15, 23];
+
         foreach ($foods as $item) {
-            Food::updateOrCreate(['id' => $item['id']], $item);
+            $id = $item['id'];
+            if (isset($portionMap[$id]) && ! isset($item['portion_grams_ml'])) {
+                $item['portion_grams_ml'] = $portionMap[$id];
+            }
+            if (in_array($id, $warungRiskIds, true) && ! isset($item['has_warung_cross_contam_risk'])) {
+                $item['has_warung_cross_contam_risk'] = true;
+            }
+            if (in_array($id, $guestFeaturedIds, true) && ! isset($item['is_guest_featured'])) {
+                $item['is_guest_featured'] = true;
+            }
+            if (in_array($id, $ironRichIds, true)) {
+                $tags = $item['positive_tags'] ?? [];
+                if (! in_array('kaya_zat_besi', $tags, true)) {
+                    $tags[] = 'kaya_zat_besi';
+                    $item['positive_tags'] = $tags;
+                }
+            }
+            Food::updateOrCreate(['id' => $id], $item);
         }
 
         // 3. Contoh Riwayat Konsumsi Harian pada 2026-11-02 (Total protein = 28.5g untuk demo ML Recommend)

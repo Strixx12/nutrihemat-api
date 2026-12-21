@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "NutriHemat REST API v2.1 — Cek Sebelum Sendok (PalComTech)",
+    "name": "NutriHemat REST API v3.0 — Cek Sebelum Sendok FINAL LOCKED (PalComTech)",
     "_postman_id": "9f8d5b3e-41d2-4d89-9a71-6e3f1a2b9c21",
-    "description": "Koleksi pengujian lengkap v2.1 (kompatibel v1 + aditif 01-ide-produk + standar Pertemuan 4). Jalankan Login Admin (A) dan Login User (B) terlebih dahulu agar {{token}} dan {{token_b}} tersimpan otomatis.",
+    "description": "Koleksi pengujian lengkap v3.0 FINAL LOCKED (kompatibel v1 + Mode Tamu 2-Tap + 3 Warna Murni + CKD Netral + Lampu Se-Meja Live + standar Pertemuan 4). Jalankan Folder 0 (tanpa token), lalu Login Admin (A) dan Login User (B) agar {{token}} dan {{token_b}} tersimpan otomatis.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -13,6 +13,37 @@
     { "key": "draft_food_id", "value": "", "type": "string" }
   ],
   "item": [
+    {
+      "name": "0. Mode Tamu 2-Tap Tanpa Daftar (Public v3.0)",
+      "item": [
+        {
+          "name": "0.1 GET 4 Kartu Pemicu Mode Tamu (/api/v1/guest/featured)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/api/v1/guest/featured"
+          }
+        },
+        {
+          "name": "0.2 POST Cek 10 Detik Mode Tamu — Kopi Tanpa Gula (GREEN Batas Umum)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"food_id\": 20,\n  \"modifiers\": [{ \"code\": \"level_manis_minuman\", \"level\": \"tanpa_gula\" }]\n}" },
+            "url": "{{base_url}}/api/v1/guest/meal-check"
+          }
+        },
+        {
+          "name": "0.3 POST Cek 10 Detik Mode Tamu — Overload Caps at YELLOW",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"food_id\": 20,\n  \"serving_count\": 3,\n  \"cup_size\": \"besar\",\n  \"modifiers\": [{ \"code\": \"level_manis_minuman\", \"level\": \"normal\" }]\n}" },
+            "url": "{{base_url}}/api/v1/guest/meal-check"
+          }
+        }
+      ]
+    },
     {
       "name": "1. Autentikasi (Sanctum)",
       "item": [
@@ -82,7 +113,7 @@
       "name": "3. Katalog Emas, Modifiers & Cek Sebelum Sendok",
       "item": [
         {
-          "name": "3.1 GET Katalog 24 Item Emas (/api/v1/foods)",
+          "name": "3.1 GET Katalog 26 Item Emas (/api/v1/foods)",
           "request": {
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
@@ -121,6 +152,15 @@
             "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
             "body": { "mode": "raw", "raw": "{\n  \"profile_id\": {{family_profile_id}},\n  \"food_id\": 20,\n  \"serving_count\": 1,\n  \"modifiers\": [{ \"code\": \"level_manis_minuman\", \"level\": \"tanpa_gula\" }],\n  \"date\": \"2026-12-21\",\n  \"dry_run\": true\n}" },
             "url": "{{base_url}}/api/v1/meal-check"
+          }
+        },
+        {
+          "name": "3.6 POST Lampu Se-Meja Live (/api/v1/meal-check/family-preview)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"food_id\": 14,\n  \"date\": \"2026-12-21\"\n}" },
+            "url": "{{base_url}}/api/v1/meal-check/family-preview"
           }
         }
       ]

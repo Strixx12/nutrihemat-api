@@ -8,6 +8,7 @@ use App\Http\Resources\FoodResource;
 use App\Models\DailyNutrition;
 use App\Models\Food;
 use App\Models\FoodModifier;
+use App\Models\NutritionGuideline;
 use App\Models\Profile;
 use App\Services\ClinicalGuardService;
 use Illuminate\Http\JsonResponse;
@@ -104,9 +105,10 @@ class FoodController extends Controller
         }
 
         $modifiersByCode = FoodModifier::all()->keyBy('code')->all();
+        $guidelinesMap = NutritionGuideline::all()->keyBy('code')->all();
 
-        $items = $query->get()->map(function (Food $food) use ($profile, $consumedTotals, $modifiersByCode, $request): array {
-            $eval = $this->guard->evaluateSingleFood($profile, $food, $consumedTotals, $modifiersByCode);
+        $items = $query->get()->map(function (Food $food) use ($profile, $consumedTotals, $modifiersByCode, $guidelinesMap, $request): array {
+            $eval = $this->guard->evaluateSingleFood($profile, $food, $consumedTotals, $modifiersByCode, $guidelinesMap);
 
             return array_merge((new FoodResource($food))->resolve($request), $eval);
         });
@@ -118,11 +120,13 @@ class FoodController extends Controller
         }
 
         if ($onlyGreen) {
-            $items = $items->filter(function (array $item) use ($greenScope): bool {
+            $items = $items->filter(function (array $item) use ($greenScope, $profile): bool {
+                $allowed = $profile->has_ckd ? ['green', 'neutral'] : ['green'];
+
                 return match ($greenScope) {
-                    'intrinsic' => $item['intrinsic_status'] === 'green',
-                    'remaining' => $item['remaining_balance_status'] === 'green',
-                    default => $item['intrinsic_status'] === 'green' && $item['remaining_balance_status'] === 'green',
+                    'intrinsic' => in_array($item['intrinsic_status'], $allowed, true),
+                    'remaining' => in_array($item['remaining_balance_status'], $allowed, true),
+                    default => in_array($item['intrinsic_status'], $allowed, true) && in_array($item['remaining_balance_status'], $allowed, true),
                 };
             })->values();
         }
@@ -134,7 +138,9 @@ class FoodController extends Controller
                 'profile_id' => $profile->id,
                 'profile_name' => $profile->name,
                 'date' => $date,
-                'limits' => $this->guard->resolveLimits($profile),
+                'mode' => $profile->has_ckd ? 'ckd_neutral' : 'standard',
+                'list_heading' => $profile->has_ckd ? 'Pilihan Umum Lebih Rendah Garam & Gula' : 'Aman Untukmu',
+                'limits' => $this->guard->resolveLimits($profile, $guidelinesMap),
             ],
             'data' => $items->values()->all(),
         ]);

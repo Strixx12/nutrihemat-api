@@ -1,6 +1,6 @@
-# API Documentation — NutriHemat REST API (v2.1 — *"Cek Sebelum Sendok"* Aditif)
+# API Documentation — NutriHemat REST API (v3.0 — *"Cek Sebelum Sendok"* `FINAL LOCKED`)
 
-> **Proyek:** NutriHemat REST API v2.1 (*"Cek Sebelum Sendok"*) — Aplikasi Pemantauan & Evaluasi Gizi Pra-Makan Berbasis Laravel 12 API, Sanctum, Pagar Klinis Deterministik & Machine Learning (**Primary SDG 3 Target 3.4** + **Secondary SDG 2 Target 2.2**)  
+> **Proyek:** NutriHemat REST API v3.0 (*"Cek Sebelum Sendok"* — Final Scope Freeze Tahap 1, Audit Besar 89/100, Uji 14 Karakter `6 😍 · 8 🙂 · 0 ⚠️ · 0 ❌`, Audit 4 Dimensi ~91/100) — Primary SDG 3 Target 3.4 + Secondary SDG 2 Target 2.2  
 > **Institusi:** Institut Teknologi dan Bisnis PalComTech — Mata Kuliah Integrasi Sistem (Kelas IS-D, Kelompok 4)  
 > **Anggota Kelompok:** 1. Muhammad Ade Suliwardana (`021240015`) · 2. Natasya Syawalna (`021240033`) · 3. Sultan Jamaluddin Aziz (`021240066`)
 
@@ -8,7 +8,7 @@
 
 ## Panduan Mulai Cepat (VS Code & Thunder Client / Postman)
 
-Panduan ini dirancang agar penguji dapat menjalankan server lokal dan menguji seluruh **40 endpoint `/api/v1`** (kompatibel v1 + aditif v2.1 + standar Pertemuan 4) dalam kurang dari **3 menit**.
+Panduan ini dirancang agar penguji dapat menjalankan server lokal dan menguji seluruh **43 endpoint `/api/v1`** (kompatibel v1 + v3.0 `FINAL LOCKED` + standar Pertemuan 4) dalam kurang dari **3 menit**.
 
 ### A. Menyalakan Server di Terminal VS Code (Zero-Config SQLite)
 
@@ -20,7 +20,7 @@ php artisan migrate:fresh --seed
 php artisan serve
 ```
 
-> **Catatan:** Untuk Git Bash / macOS / Linux ganti `copy` menjadi `cp`. Verifikasi daftar rute: `php artisan route:list --path=api` (40 rute aktif). Jalankan test otomatis: `php artisan test` (**50 passed, 414 assertions**).
+> **Catatan:** Untuk Git Bash / macOS / Linux ganti `copy` menjadi `cp`. Verifikasi daftar rute: `php artisan route:list --path=api` (**43 rute aktif**). Jalankan test otomatis: `php artisan test` (**55 passed, 490 assertions**).
 
 ### B. Pengaturan Dasar Header & Auth
 
@@ -40,6 +40,15 @@ php artisan serve
 | **Admin** | Muhammad Ade Suliwardana | `ade.suliwardana@palcomtech.ac.id` | `Rahasia123!` | `65` g |
 | **User** | Natasya Syawalna | `natasya.syawalna@palcomtech.ac.id` | `Rahasia123!` | `52` g |
 | **User** | Sultan Jamaluddin Aziz | `sultan.jamaluddin@palcomtech.ac.id` | `Rahasia123!` | `68` g |
+
+---
+
+## 0. Mode Tamu 2-Tap Tanpa Daftar (`/api/v1/guest/*` — Public v3.0)
+
+| Method | Path | Akses | Fungsi & Aturan |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/api/v1/guest/featured` | Public | 4 kartu pemicu populer (*Soto Ayam, Es Kopi Susu Gula Aren, Paket Warteg, Gorengan*), banner jujur `ⓘ Acuan Umum · Belum cek penyakit/alergi`, & batas Permenkes 30/2013. |
+| `POST` | `/api/v1/guest/meal-check` | Public | Cek 10 detik tanpa daftar. Label aman **`Masuk batas harian umum`** (bukan *"Aman Untukmu"*), beban gaya hidup non-medis **mentok di `yellow`**, dan mengembalikan `carry_over_payload` pasca daftar. |
 
 ---
 
@@ -83,7 +92,7 @@ php artisan serve
 
 | Method & Path | Akses | Fungsi & Catatan |
 | :--- | :--- | :--- |
-| `POST /api/v1/auth/register` | Public | Registrasi akun + otomatis buat Primary Profile + opsional `view_mode`, `conditions`, `allergens`, `non_samd_consent`, `pdp_consent` (`201`). |
+| `POST /api/v1/auth/register` | Public | Registrasi cepat 5 detik (`weight_kg`/`height_cm` kini **opsional**, default `60`/`165`) + otomatis buat Primary Profile + opsional onboarding v3.0 (`general_goal`, `gym_pace`, `protein_ratio_per_kg`, `carb_fat_split`, `large_text_enabled`, `hide_calories`, `gerd_bedtime`) & consent (`201`). |
 | `GET /api/v1/auth/me` | Sanctum | Ambil detail akun + `primary_profile_id` + `profiles_count` (`200`). |
 | `PUT` / `PATCH /api/v1/auth/profile` | Sanctum | Perbarui data fisik akun dan sinkron 2-arah ke Primary Profile (tetap tunduk pada CKD cap `0.8 g/kgBB` bila aktif) (`200`). |
 | `POST /api/v1/auth/logout` | Sanctum | Mencabut Bearer Token aktif (`200`). |
@@ -155,17 +164,17 @@ Setiap akun memiliki **1 Primary Profile** + opsional **maksimal 3 Profil Keluar
 
 | Method | Path | Akses | Fungsi |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/foods` | Sanctum | Daftar 24 item emas `published` (`?search=`, `?category=`, `?max_price=`, `?food_type=`, `?positive_tag=`). Pencarian `?search=Tempe` tetap mengembalikan tepat 2 item (ID 7 & 12). |
-| `GET` | `/api/v1/foods/safe` | Sanctum | **Jelajah "Aman Untukmu"** (`?profile_id=`, `?date=`, `?only_green=1`, `?green_scope=both\|intrinsic\|remaining`, `?positive_tag=`). Memisahkan tegas `intrinsic_status` (*"Untuk kondisimu (sifat umum)"*) vs `remaining_balance_status` (*"Sisa jatahmu hari ini"*). |
+| `GET` | `/api/v1/foods` | Sanctum | Daftar **26 item emas** `published` (termasuk `Paket Warteg` ID 25 & `Gorengan` ID 26, `portion_grams_ml`, `has_warung_cross_contam_risk`, tag `kaya_zat_besi`). Pencarian `?search=Tempe` tetap mengembalikan tepat 2 item (ID 7 & 12). |
+| `GET` | `/api/v1/foods/safe` | Sanctum | **Jelajah "Aman Untukmu"** / **CKD Netral** (`meta.mode: ckd_neutral`, `meta.list_heading: Pilihan Umum Lebih Rendah Garam & Gula`). Memisahkan `intrinsic_status` vs `remaining_balance_status`. |
 | `GET` | `/api/v1/foods/{id}` | Sanctum | Detail makanan + `preparations` + `available_modifiers` kontekstual (menyembunyikan `hidden_modifier_codes`) + label sumber jujur. |
 | `GET` | `/api/v1/modifiers` | Sanctum | Daftar 15 tambahan (*modifiers*) terkurasi (`dose_stepper`, `sweetness_switch`, `binary_zero_tolerance`). |
 | `POST` | `/api/v1/foods` | Admin | Tambah master makanan baru (default `curation_status = 'draft'` agar tunduk pada *Safety-Gated Publishing*). |
 
 ---
 
-## 4. Mesin Flagship *"Cek Sebelum Sendok"* (`POST /api/v1/meal-check`)
+## 4. Mesin Flagship *"Cek Sebelum Sendok"* (`POST /api/v1/meal-check` & `/family-preview`)
 
-Mengevaluasi 1 item (`food_id`) atau 1 Piring Utuh (`items[]`) beserta olahan dan *modifiers* terhadap **Saldo Gizi Harian Dinamis** profil (menerapkan `default_modifier_codes` otomatis bila key `modifiers` tidak dikirim; kirim `"modifiers": []` untuk *un-tap*).
+Menerapkan **3 Warna Murni (`green`/`yellow`/`red`) + `neutral` (`⚪` CKD Hard Lock)**, **Hukum 4 Blok** (`card_label`, `status_badge`, `balance_split_line`, `contextual_slot` tunggal saling menggantikan: `allergen_red` + Kartu Alergi → `insulin_safety` → `ckd_neutral` → `allergen_warung_caution` → `anti_myth_gout` → 4 tag TKPI + `🥣 Mudah Dikunyah`), **Visual Sendok Dapur (`🥄 Setara ≈ sdt gula · 🧂 sdt garam`)**, **`cup_size: reguler|besar` (1.5×)**, **`💬 Bilang Gini ke Penjual`** (kalimat sopan netral tanpa `"Bang"`), serta **`POST /api/v1/meal-check/family-preview`** (*Lampu Se-Meja Live* untuk seluruh profil dalam 1 akun sekaligus).
 
 ### Contoh Request — Cek Pempek Kapal Selam + Cuko Default untuk Ibu (DM + HT + Alergi Ebi)
 
@@ -240,12 +249,12 @@ Hasil: `status_color: "green"`, `plate_totals.sugar_g: 0` (dibanding `normal`: `
 
 | Method | Path | Sukses | Fungsi & Aturan |
 | :--- | :--- | :---: | :--- |
-| `GET` | `/api/v1/logs` | `200` | Riwayat harian + `daily_nutrition` GGL + kartu kondisional (`water_tracker_visible`, `needs_fresh_start_card`, `balancing_card`). |
-| `POST` | `/api/v1/logs` | `201` | Kompatibel penuh payload v1 + opsional `profile_id`, `preparation_code`, `modifiers`, `meal_check_event_id` + `micro_swap_adopted`, dan `is_quick_add` (khusus `view_mode = 'gym'`, dengan proteksi *Anti-Hijau Palsu* pada Gym komorbid). |
+| `GET` | `/api/v1/logs` | `200` | Riwayat harian + `daily_nutrition` GGL + `smart_message_slot` tunggal (*Mulai Segar* → *Trik Sendok Pertama* → *Penyeimbang*) + `cards.fasting_badge_visible`. |
+| `POST` | `/api/v1/logs` | `201` | Kompatibel v1 + `cup_size`, `saved_sugar_g`/`saved_sodium_mg` (*Penghematan Jujur*), `first_bite_tip` (`🥢 Trik Sendok Pertama`, mati pada CKD/insulin carb-delay), Quick Add *Anti-Hijau Palsu*. |
 | `PATCH` | `/api/v1/logs/{log}` | `200` | Edit porsi / `meal_type` / pindah profil milik sendiri (`FoodLogPolicy@update`, `403` lintas akun, `user_id: missing`). |
 | `DELETE` | `/api/v1/logs/{id}` | `200` | Hapus catatan milik sendiri (`FoodLogPolicy@delete`, `200` demi kompatibilitas v1). |
 | `PATCH` | `/api/v1/daily-nutrition/water` | `200` | Tambah/atur gelas air (`422` bila `fluid_restriction = true`). |
-| `GET` | `/api/v1/reports/summary` | `200` | **Rapor Aman 7 & 30 Hari** (`?profile_id=&days=7\|30`): kelengkapan, hari Hijau + rentang harian, **Top 3 Pemicu Berulang** dari `food_logs.trigger_codes`, & *disclaimer* non-medis. |
+| `GET` | `/api/v1/reports/summary` | `200` | **Rapor Aman 7 & 30 Hari**: `neutral_days`, `honest_savings` (gula/garam sdt atau fokus protein pada Bulking/Tampilan Simpel), `share_summary_text` WA **bebas diagnosis medis (UU PDP)**, **Top 3 Pemicu Berulang**, & *disclaimer* non-medis. |
 | `GET/POST/PATCH/DELETE` | `/api/v1/favorites` (`/{favorite}`) | `200/201/204` | CRUD Menu Langganan / Rakit Cepat 2-Tap (`ProfileFavoritePolicy`, `user_id: missing`, `DELETE` → `204`). |
 
 ---
@@ -270,7 +279,7 @@ Tetap **100% kompatibel dengan kontrak v1** (`date: "2026-11-02"` pada akun `ade
 
 | Menu | Method & Path | Fungsi & Pagar Keamanan |
 | :--- | :--- | :--- |
-| **1. Ringkasan Harian** | `GET /api/v1/admin/dashboard` | Profil per mode, rasio cek 🟢/🟡/🔴, persentase adopsi micro-swap, top pemicu tersembunyi, status katalog, & lencana antrean laporan alergen/usulan. |
+| **1. Ringkasan Harian** | `GET /api/v1/admin/dashboard` | Profil per mode, rasio cek 🟢/🟡/🔴/`⚪ neutral`, persentase adopsi micro-swap, top pemicu tersembunyi, status katalog, & lencana antrean laporan alergen/usulan. |
 | **2. Katalog & Safety-Gated Publishing** | `GET /api/v1/admin/foods`<br>`PATCH /api/v1/admin/foods/{food}`<br>`POST /api/v1/admin/foods/{food}/publish`<br>`PATCH /api/v1/admin/foods/{food}/hide` | `GET` mendukung `?curation_status=draft\|published\|hidden\|all`. `PATCH` melarang bypass `published` langsung dan menolak `422` bila item terbit diubah melanggar `sodium_mg > 0`. `/publish` mewajibkan 2 checklist + `source_label` valid + pagar Na > 0. `/hide` menyembunyikan menu dalam 1 klik. |
 | **3. Pedoman Gizi** | `GET /api/v1/admin/guidelines`<br>`PATCH /api/v1/admin/guidelines/{guideline}` | Baris red-flag (`is_locked = true`: CKD/Insulin/Alergen/Anti-KCl) ditolak `403`. Pembaruan pedoman non-locked menyegarkan batas harian profil terdampak secara sinkron. |
 | **4. Laporan & Usulan** | `GET /api/v1/admin/feedbacks`<br>`PATCH /api/v1/admin/feedbacks/{feedback}` | Antrean diurutkan `priority = high` teratas. Aksi transaksi nyata: `hide_food`, `create_draft` (otomatis membuat baris `draft` di `foods`), `add_alias` (menambahkan ke `aliases` target), dan `dismiss`. |

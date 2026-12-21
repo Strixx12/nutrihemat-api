@@ -18,13 +18,17 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:150', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
-            'weight_kg' => ['required', 'numeric', 'min:25', 'max:250'],
-            'height_cm' => ['required', 'numeric', 'min:100', 'max:230'],
+            'weight_kg' => ['sometimes', 'numeric', 'min:25', 'max:250'],
+            'height_cm' => ['sometimes', 'numeric', 'min:100', 'max:230'],
             'age' => ['sometimes', 'integer', 'min:10', 'max:110'],
             'gender' => ['sometimes', 'string', 'in:male,female,L,P'],
             'activity_level' => ['sometimes', 'string', 'in:sedentary,light,moderate,active'],
             'view_mode' => ['sometimes', 'string', Rule::in(Profile::VALID_VIEW_MODES)],
             'gym_goal' => ['sometimes', 'nullable', 'string', Rule::in(Profile::VALID_GYM_GOALS)],
+            'general_goal' => ['sometimes', 'string', Rule::in(Profile::VALID_GENERAL_GOALS)],
+            'gym_pace' => ['sometimes', 'nullable', 'string', Rule::in(Profile::VALID_GYM_PACES)],
+            'protein_ratio_per_kg' => ['sometimes', 'nullable', 'numeric', 'min:0.8', 'max:2.5'],
+            'carb_fat_split' => ['sometimes', 'string', Rule::in(Profile::VALID_CARB_FAT_SPLITS)],
             'conditions' => ['sometimes', 'array'],
             'conditions.*' => ['string', Rule::in(Profile::VALID_CONDITIONS)],
             'allergens' => ['sometimes', 'array'],
@@ -33,6 +37,9 @@ class AuthController extends Controller
             'has_ckd' => ['sometimes', 'boolean'],
             'fluid_restriction' => ['sometimes', 'boolean'],
             'fasting_mode' => ['sometimes', 'boolean'],
+            'large_text_enabled' => ['sometimes', 'boolean'],
+            'hide_calories' => ['sometimes', 'boolean'],
+            'gerd_bedtime' => ['sometimes', 'nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'non_samd_consent' => ['sometimes', 'boolean'],
             'pdp_consent' => ['sometimes', 'boolean'],
         ], [
@@ -46,13 +53,15 @@ class AuthController extends Controller
             'height_cm.required' => 'Tinggi badan (height_cm) wajib diisi.',
         ]);
 
+        $weightKg = (float) ($validated['weight_kg'] ?? 60.0);
+        $heightCm = (float) ($validated['height_cm'] ?? 165.0);
         $age = (int) ($validated['age'] ?? 21);
         $gender = $validated['gender'] ?? 'male';
         $activityLevel = $validated['activity_level'] ?? 'moderate';
 
         $targets = User::calculateNutritionTargets(
-            (float) $validated['weight_kg'],
-            (float) $validated['height_cm'],
+            $weightKg,
+            $heightCm,
             $age,
             $gender,
             $activityLevel
@@ -63,8 +72,8 @@ class AuthController extends Controller
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
             'role' => 'user',
-            'weight_kg' => $validated['weight_kg'],
-            'height_cm' => $validated['height_cm'],
+            'weight_kg' => $weightKg,
+            'height_cm' => $heightCm,
             'age' => $age,
             'gender' => $gender,
             'activity_level' => $activityLevel,
@@ -73,15 +82,23 @@ class AuthController extends Controller
             ...$targets,
         ]);
 
+        $viewMode = $validated['view_mode'] ?? 'simpel_harian';
         $primary = $user->ensurePrimaryProfile([
-            'view_mode' => $validated['view_mode'] ?? 'simpel_harian',
+            'view_mode' => $viewMode,
             'gym_goal' => $validated['gym_goal'] ?? null,
+            'general_goal' => $validated['general_goal'] ?? 'maintain',
+            'gym_pace' => $validated['gym_pace'] ?? null,
+            'protein_ratio_per_kg' => $validated['protein_ratio_per_kg'] ?? null,
+            'carb_fat_split' => $validated['carb_fat_split'] ?? 'balanced',
             'conditions' => array_values(array_unique($validated['conditions'] ?? [])),
             'allergens' => array_values(array_unique($validated['allergens'] ?? [])),
             'uses_insulin' => (bool) ($validated['uses_insulin'] ?? false),
             'has_ckd' => (bool) ($validated['has_ckd'] ?? false),
             'fluid_restriction' => (bool) ($validated['fluid_restriction'] ?? false),
             'fasting_mode' => (bool) ($validated['fasting_mode'] ?? false),
+            'large_text_enabled' => array_key_exists('large_text_enabled', $validated) ? (bool) $validated['large_text_enabled'] : ($viewMode === 'tampilan_simpel'),
+            'hide_calories' => (bool) ($validated['hide_calories'] ?? false),
+            'gerd_bedtime' => $validated['gerd_bedtime'] ?? null,
         ]);
         $primary->syncBackToUserIfPrimary();
 

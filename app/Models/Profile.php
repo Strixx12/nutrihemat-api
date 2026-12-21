@@ -13,6 +13,12 @@ class Profile extends Model
 
     public const VALID_GYM_GOALS = ['deficit', 'surplus', 'maintenance'];
 
+    public const VALID_GENERAL_GOALS = ['maintain', 'lose_slow', 'gain'];
+
+    public const VALID_GYM_PACES = ['santai', 'fokus', 'bersih', 'cepat'];
+
+    public const VALID_CARB_FAT_SPLITS = ['balanced', 'high_carb', 'low_carb'];
+
     public const VALID_RELATIONSHIPS = ['self', 'parent', 'spouse', 'child', 'other'];
 
     public const VALID_CONDITIONS = ['diabetes', 'hipertensi', 'kolesterol', 'asam_urat', 'gerd'];
@@ -37,6 +43,10 @@ class Profile extends Model
         'is_primary',
         'view_mode',
         'gym_goal',
+        'general_goal',
+        'gym_pace',
+        'protein_ratio_per_kg',
+        'carb_fat_split',
         'weight_kg',
         'height_cm',
         'age',
@@ -48,6 +58,9 @@ class Profile extends Model
         'has_ckd',
         'fluid_restriction',
         'fasting_mode',
+        'large_text_enabled',
+        'hide_calories',
+        'gerd_bedtime',
         'family_pdp_consent_at',
         'daily_calorie_target',
         'daily_protein_target',
@@ -73,6 +86,9 @@ class Profile extends Model
             'has_ckd' => 'boolean',
             'fluid_restriction' => 'boolean',
             'fasting_mode' => 'boolean',
+            'protein_ratio_per_kg' => 'float',
+            'large_text_enabled' => 'boolean',
+            'hide_calories' => 'boolean',
             'family_pdp_consent_at' => 'datetime',
             'daily_calorie_target' => 'integer',
             'daily_protein_target' => 'integer',
@@ -133,6 +149,9 @@ class Profile extends Model
         $activityLevel = (string) ($attributes['activity_level'] ?? 'moderate');
         $viewMode = (string) ($attributes['view_mode'] ?? 'simpel_harian');
         $gymGoal = $attributes['gym_goal'] ?? null;
+        $generalGoal = (string) ($attributes['general_goal'] ?? 'maintain');
+        $gymPace = $attributes['gym_pace'] ?? null;
+        $proteinRatio = isset($attributes['protein_ratio_per_kg']) ? (float) $attributes['protein_ratio_per_kg'] : null;
         $conditions = array_values(array_unique((array) ($attributes['conditions'] ?? [])));
         $hasCkd = (bool) ($attributes['has_ckd'] ?? false);
         $usesInsulin = (bool) ($attributes['uses_insulin'] ?? false);
@@ -143,18 +162,36 @@ class Profile extends Model
         $calories = $base['daily_calorie_target'];
         $protein = $base['daily_protein_target'];
 
-        if ($viewMode === 'gym') {
+        if ($viewMode === 'simpel_harian') {
+            $calories = match ($generalGoal) {
+                'lose_slow' => max(1200, $calories - 250),
+                'gain' => $calories + 250,
+                default => $calories,
+            };
+        } elseif ($viewMode === 'gym') {
             $calories = match ($gymGoal) {
-                'deficit' => max(1200, $calories - 350),
-                'surplus' => $calories + 300,
+                'deficit' => max(1200, $calories - match ($gymPace) {
+                    'santai' => 300,
+                    'fokus' => 500,
+                    default => 350,
+                }),
+                'surplus' => $calories + match ($gymPace) {
+                    'bersih' => 250,
+                    'cepat' => 400,
+                    default => 300,
+                },
                 default => $calories,
             };
 
-            $protein = match ($gymGoal) {
-                'deficit' => max(40, (int) round($weightKg * 1.6)),
-                'surplus' => max(40, (int) round($weightKg * 1.8)),
-                default => max(40, (int) round($weightKg * 1.4)),
-            };
+            if ($proteinRatio !== null) {
+                $protein = max(40, (int) round($weightKg * $proteinRatio));
+            } else {
+                $protein = match ($gymGoal) {
+                    'deficit' => max(40, (int) round($weightKg * 1.6)),
+                    'surplus' => max(40, (int) round($weightKg * 1.8)),
+                    default => max(40, (int) round($weightKg * 1.4)),
+                };
+            }
 
             if ($manualCal !== null) {
                 $calories = $manualCal;

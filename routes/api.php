@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\FeedbackController;
 use App\Http\Controllers\Api\FoodController;
 use App\Http\Controllers\Api\FoodLogController;
 use App\Http\Controllers\Api\FoodModifierController;
+use App\Http\Controllers\Api\GuestMealCheckController;
 use App\Http\Controllers\Api\MealCheckController;
 use App\Http\Controllers\Api\MlRecommendationController;
 use App\Http\Controllers\Api\ProfileController;
@@ -21,9 +22,11 @@ Route::pattern('guideline', '[0-9]+');
 Route::pattern('feedback', '[0-9]+');
 
 Route::prefix('v1')->middleware('throttle:api')->group(function () {
-    // Endpoint Public (Autentikasi)
+    // Endpoint Public (Autentikasi & Mode Tamu 2-Tap Tanpa Daftar — v3.0)
     Route::post('/auth/register', [AuthController::class, 'register']);
     Route::post('/auth/login', [AuthController::class, 'login']);
+    Route::get('/guest/featured', [GuestMealCheckController::class, 'featured']);
+    Route::post('/guest/meal-check', [GuestMealCheckController::class, 'check']);
 
     // Endpoint Terproteksi Laravel Sanctum
     Route::middleware('auth:sanctum')->group(function () {
@@ -46,8 +49,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('/foods', [FoodController::class, 'store'])->middleware('role:admin');
         Route::get('/modifiers', [FoodModifierController::class, 'index']);
 
-        // Flagship "Cek Sebelum Sendok" (1 Pagar Klinis Tunggal)
+        // Flagship "Cek Sebelum Sendok" (1 Pagar Klinis Tunggal & Lampu Se-Meja Live)
         Route::post('/meal-check', [MealCheckController::class, 'check']);
+        Route::post('/meal-check/family-preview', [MealCheckController::class, 'familyPreview']);
 
         // Catatan Konsumsi Harian (Food Logs) & Pelacak Air
         Route::get('/logs', [FoodLogController::class, 'index']);

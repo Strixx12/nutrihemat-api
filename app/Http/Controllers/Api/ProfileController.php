@@ -45,13 +45,18 @@ class ProfileController extends Controller
         $validated = $request->validate($this->rules(false), $this->messages());
         $this->validateGymGuardrails($validated, $validated['view_mode'] ?? 'simpel_harian', (bool) ($validated['has_ckd'] ?? false), (float) $validated['weight_kg']);
 
+        $viewMode = $validated['view_mode'] ?? 'simpel_harian';
         $payload = [
             'user_id' => $user->id,
             'name' => $validated['name'],
             'relationship' => $validated['relationship'] ?? 'parent',
             'is_primary' => false,
-            'view_mode' => $validated['view_mode'] ?? 'simpel_harian',
+            'view_mode' => $viewMode,
             'gym_goal' => $validated['gym_goal'] ?? null,
+            'general_goal' => $validated['general_goal'] ?? 'maintain',
+            'gym_pace' => $validated['gym_pace'] ?? null,
+            'protein_ratio_per_kg' => $validated['protein_ratio_per_kg'] ?? null,
+            'carb_fat_split' => $validated['carb_fat_split'] ?? 'balanced',
             'weight_kg' => (float) $validated['weight_kg'],
             'height_cm' => (float) $validated['height_cm'],
             'age' => (int) ($validated['age'] ?? 45),
@@ -63,6 +68,9 @@ class ProfileController extends Controller
             'has_ckd' => (bool) ($validated['has_ckd'] ?? false),
             'fluid_restriction' => (bool) ($validated['fluid_restriction'] ?? false),
             'fasting_mode' => (bool) ($validated['fasting_mode'] ?? false),
+            'large_text_enabled' => array_key_exists('large_text_enabled', $validated) ? (bool) $validated['large_text_enabled'] : ($viewMode === 'tampilan_simpel'),
+            'hide_calories' => (bool) ($validated['hide_calories'] ?? false),
+            'gerd_bedtime' => $validated['gerd_bedtime'] ?? null,
             'family_pdp_consent_at' => now(),
             'manual_calorie_target' => $validated['manual_calorie_target'] ?? null,
             'manual_protein_target' => $validated['manual_protein_target'] ?? null,
@@ -118,6 +126,18 @@ class ProfileController extends Controller
 
         unset($validated['family_pdp_consent']);
 
+        if ($nextViewMode === 'tampilan_simpel' && ! array_key_exists('large_text_enabled', $validated)) {
+            $validated['large_text_enabled'] = true;
+        }
+
+        // Minor #15 fix: bersihkan manual_protein_target basi bila CKD aktif dan target lama melebihi cap 0.8 g/kgBB
+        if ($nextHasCkd && ! array_key_exists('manual_protein_target', $validated) && $profile->manual_protein_target !== null) {
+            $ckdCap = max(30, (int) round($nextWeight * 0.8));
+            if ((int) $profile->manual_protein_target > $ckdCap) {
+                $validated['manual_protein_target'] = null;
+            }
+        }
+
         $profile->fill($validated);
         $profile->recalculateAndSave();
         $profile->syncBackToUserIfPrimary();
@@ -159,6 +179,10 @@ class ProfileController extends Controller
             'relationship' => ['sometimes', 'required', 'string', Rule::in(Profile::VALID_RELATIONSHIPS)],
             'view_mode' => ['sometimes', 'required', 'string', Rule::in(Profile::VALID_VIEW_MODES)],
             'gym_goal' => ['sometimes', 'nullable', 'string', Rule::in(Profile::VALID_GYM_GOALS)],
+            'general_goal' => ['sometimes', 'string', Rule::in(Profile::VALID_GENERAL_GOALS)],
+            'gym_pace' => ['sometimes', 'nullable', 'string', Rule::in(Profile::VALID_GYM_PACES)],
+            'protein_ratio_per_kg' => ['sometimes', 'nullable', 'numeric', 'min:0.8', 'max:2.5'],
+            'carb_fat_split' => ['sometimes', 'string', Rule::in(Profile::VALID_CARB_FAT_SPLITS)],
             'weight_kg' => [...$presence, 'numeric', 'min:25', 'max:250'],
             'height_cm' => [...$presence, 'numeric', 'min:100', 'max:230'],
             'age' => ['sometimes', 'required', 'integer', 'min:10', 'max:110'],
@@ -172,6 +196,9 @@ class ProfileController extends Controller
             'has_ckd' => ['sometimes', 'boolean'],
             'fluid_restriction' => ['sometimes', 'boolean'],
             'fasting_mode' => ['sometimes', 'boolean'],
+            'large_text_enabled' => ['sometimes', 'boolean'],
+            'hide_calories' => ['sometimes', 'boolean'],
+            'gerd_bedtime' => ['sometimes', 'nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'manual_calorie_target' => ['sometimes', 'nullable', 'integer', 'min:1200', 'max:5000'],
             'manual_protein_target' => ['sometimes', 'nullable', 'integer', 'min:40', 'max:250'],
         ];

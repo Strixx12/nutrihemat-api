@@ -184,9 +184,26 @@ class MealCheckClinicalGuardTest extends TestCase
         $this->assertNotContains('tinggi_protein', $ckdRes->json('data.positive_tags'));
         $this->assertLessThanOrEqual(2, count($ckdRes->json('data.positive_tags')));
 
-        // Menu merah -> positive_tags kosong + zero KCl mention anywhere
-        $redRes = $this->api('user', 'POST', '/api/v1/meal-check', [
+        // Menu tinggi Na pada CKD non-alergen -> status neutral (CKD Hard Lock ⚪), zero KCl mention anywhere
+        $ckdNeutral = $this->api('user', 'POST', '/api/v1/meal-check', [
             'profile_id' => $ckdProfile->id,
+            'food_id' => 2,
+            'serving_count' => 1,
+            'date' => '2026-12-21',
+        ])->assertOk()
+            ->assertJsonPath('data.status_color', 'neutral')
+            ->assertJsonPath('data.contextual_slot.type', 'ckd_neutral');
+
+        $rawCkd = strtolower((string) $ckdNeutral->getContent());
+        $this->assertStringNotContainsString('kcl', $rawCkd);
+        $this->assertStringNotContainsString('kalium klorida', $rawCkd);
+        $this->assertNotEmpty($ckdNeutral->json('data.escalation.tier_1_micro_swaps'));
+        $this->assertNotEmpty($ckdNeutral->json('data.escalation.tier_2_safe_twins'));
+
+        // Non-CKD HT -> menu merah -> positive_tags kosong + zero KCl mention anywhere
+        $htProfile = $this->makeProfile($this->user, ['conditions' => ['hipertensi']]);
+        $redRes = $this->api('user', 'POST', '/api/v1/meal-check', [
+            'profile_id' => $htProfile->id,
             'food_id' => 2,
             'serving_count' => 1,
             'date' => '2026-12-21',
@@ -265,8 +282,21 @@ class MealCheckClinicalGuardTest extends TestCase
         $warningsJoined = strtolower(implode(' ', $elderlyRes->json('data.clinical_warnings')));
         $this->assertStringContainsString('cairan', $warningsJoined);
         $this->assertStringContainsString('dokter', $warningsJoined);
-        $this->assertNotNull($elderlyRes->json('data.food_sequencing_note'));
+        // v3.0 life-safety guardrail: food_sequencing_note MUST be disabled when uses_insulin=true!
+        $this->assertNull($elderlyRes->json('data.food_sequencing_note'));
         $this->assertSame('visual_icons', $elderlyRes->json('data.micro_preview.format'));
+
+        // DM non-insulin + non-CKD DOES receive food_sequencing_note
+        $dmNoInsulin = $this->makeProfile($this->user, ['conditions' => ['diabetes'], 'uses_insulin' => false]);
+        $dmSeqRes = $this->api('user', 'POST', '/api/v1/meal-check', [
+            'profile_id' => $dmNoInsulin->id,
+            'items' => [
+                ['food_id' => 1, 'serving_count' => 1],
+                ['food_id' => 4, 'serving_count' => 1],
+            ],
+            'date' => '2026-12-21',
+        ])->assertOk();
+        $this->assertNotNull($dmSeqRes->json('data.food_sequencing_note'));
 
         // 2. Gym Surplus Bulking Plate -> GREEN
         $gym = $this->makeProfile($this->user, [

@@ -30,6 +30,7 @@ class AdminCuratorController extends Controller
         $greenChecks = MealCheckEvent::where('status_color', 'green')->count();
         $yellowChecks = MealCheckEvent::where('status_color', 'yellow')->count();
         $redChecks = MealCheckEvent::where('status_color', 'red')->count();
+        $neutralChecks = MealCheckEvent::where('status_color', 'neutral')->count();
 
         $offeredCount = MealCheckEvent::where('micro_swap_offered', true)->count();
         $adoptedCount = MealCheckEvent::where('micro_swap_adopted', true)->count();
@@ -71,6 +72,7 @@ class AdminCuratorController extends Controller
                     'green' => $greenChecks,
                     'yellow' => $yellowChecks,
                     'red' => $redChecks,
+                    'neutral' => $neutralChecks,
                 ],
                 'micro_swap_offered' => $offeredCount,
                 'micro_swap_adopted' => $adoptedCount,
@@ -290,6 +292,7 @@ class AdminCuratorController extends Controller
         Profile::chunkById(100, function ($profiles) use ($guidelinesMap) {
             foreach ($profiles as $profile) {
                 $profile->recalculateAndSave($guidelinesMap);
+                $profile->syncBackToUserIfPrimary();
             }
         });
 

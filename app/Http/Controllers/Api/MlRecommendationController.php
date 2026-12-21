@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Food;
 use App\Models\FoodModifier;
 use App\Models\MlRecommendation;
+use App\Models\NutritionGuideline;
 use App\Models\User;
 use App\Services\ClinicalGuardService;
 use Illuminate\Http\JsonResponse;
@@ -37,7 +38,8 @@ class MlRecommendationController extends Controller
         $maxBudget = $validated['max_budget_idr'] ?? 10000;
 
         $summary = FoodLogController::syncDailyNutrition($user, $date, $profile);
-        $limits = $this->guard->resolveLimits($profile);
+        $guidelinesMap = NutritionGuideline::all()->keyBy('code')->all();
+        $limits = $this->guard->resolveLimits($profile, $guidelinesMap);
 
         $currentProtein = round((float) $summary->total_protein, 1);
         $targetProtein = round((float) $limits['daily_protein_target'], 1);
@@ -75,8 +77,8 @@ class MlRecommendationController extends Controller
             $modifiersByCode = FoodModifier::all()->keyBy('code')->all();
 
             // 1 Pagar Klinis Tunggal: delegasikan keamanan alergen, gout, GERD & sisa GGL ke ClinicalGuardService
-            $isSafeCandidate = function (Food $food) use ($profile, $consumedTotals, $modifiersByCode): bool {
-                $eval = $this->guard->evaluateSingleFood($profile, $food, $consumedTotals, $modifiersByCode);
+            $isSafeCandidate = function (Food $food) use ($profile, $consumedTotals, $modifiersByCode, $guidelinesMap): bool {
+                $eval = $this->guard->evaluateSingleFood($profile, $food, $consumedTotals, $modifiersByCode, $guidelinesMap);
 
                 return $eval['remaining_balance_status'] !== 'red';
             };

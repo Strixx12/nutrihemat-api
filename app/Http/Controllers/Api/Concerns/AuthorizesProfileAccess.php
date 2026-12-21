@@ -22,7 +22,7 @@ trait AuthorizesProfileAccess
             return $user->primaryProfile();
         }
 
-        if (! is_numeric($profileId) || (int) $profileId <= 0) {
+        if (filter_var($profileId, FILTER_VALIDATE_INT) === false || (int) $profileId <= 0) {
             throw ValidationException::withMessages([
                 'profile_id' => ['ID profil harus berupa angka bulat positif.'],
             ]);
